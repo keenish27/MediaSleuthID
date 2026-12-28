@@ -18,6 +18,7 @@ from .models import Replace
 
 MARKER = ".mediasleuth-finished"
 PROTECTED_LIST = "protected-folders.txt"
+FINDER_FILE = ".DS_Store"  # a Mac leaves it in folders it has shown: only how the window looked
 SPARE_SPACE = 100 * 1024 ** 2
 _BLOCK = 4 * 1024 ** 2
 _THIS_FILE_ONLY = {errno.EACCES, errno.EPERM, errno.ENAMETOOLONG, errno.EINVAL, errno.EILSEQ,
@@ -253,17 +254,20 @@ def clear_leftovers(path: Path) -> None:
         os.unlink(path)
 
 
-def remove_empty(folder: Path, finished: Path, protected: Sequence[Path]) -> None:
-    """Remove a show's or movie's folder, and those in it on the way there, if nothing at all is in them.
-    TV Shows, Movies and Finished stay, and so does everything outside Finished."""
+def remove_empty(folder: Path, root: Path, protected: Sequence[Path], stay: int = 1) -> None:
+    """Remove a folder a file has left, and those it is in, as long as nothing is in them.
+    `root` stays, with the first `stay` levels in it: 1 keeps TV Shows and Movies in Finished. So does everything
+    outside it."""
     try:
-        while ".." not in folder.parts and len(folder.relative_to(finished).parts) > 1:
-            if is_protected(folder, protected):
+        while ".." not in folder.parts and len(folder.relative_to(root).parts) > stay:
+            if folder.is_symlink() or is_protected(folder, protected):
                 return
+            if os.listdir(folder) == [FINDER_FILE]:
+                os.unlink(folder / FINDER_FILE)
             os.rmdir(folder)  # refuses a folder with anything in it
             folder = folder.parent
     except (OSError, ValueError):
-        pass  # it isn't empty, or can't be reached: the file is back, which is what counts
+        pass  # it isn't empty, or can't be reached: the file has moved, which is what counts
 
 
 def remove_extra(extra: Path, keep: Path, protected: Sequence[Path]) -> None:

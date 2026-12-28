@@ -112,6 +112,7 @@ def test_a_reason_stands_where_undo_cannot_work(review):  # noqa: F811
 
 def test_a_file_that_is_gone_or_whose_old_name_is_taken_says_so(review):  # noqa: F811
     two(review).unlink()
+    (review.input / DISC).mkdir()  # the moves left it empty, so it was removed
     (review.input / DISC / "b.mkv").write_bytes(b"another")
     text = words(review.page("/history"))
     assert "Can't undo. The file isn't there any more. It was renamed, moved or deleted" in text

@@ -199,6 +199,11 @@ class Moves(Background):
         self._store.mark_moved(move.review_id)
         aside = ". The file that was there was set aside" if move.replace else ""
         self._note("moved", move, f"From {move.source} to {move.destination}{aside}")
+        try:
+            protected = mover.read_protected(self._data_dir)
+        except MovesPaused:
+            return  # the file has moved, and an empty folder does no harm
+        mover.remove_empty(move.source.parent, self._input_of(move), protected, stay=0)
 
     # --- undo
 

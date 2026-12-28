@@ -119,6 +119,9 @@ is added to the show's name only when TMDB lists another show with the same name
 A file already in Finished is only replaced if you select Replace the file that’s there. The old one is
 set aside in `.mediasleuth-replaced` until you delete it on the History page.
 
+When the last file leaves a folder in Input, the empty folder is removed. A folder with anything else in it stays, such
+as one with subtitle files, and Undo makes the folder again.
+
 ### Movies
 
 When no show has a folder's name, or a file isn't in a folder, Home asks whether it is a movie. If you

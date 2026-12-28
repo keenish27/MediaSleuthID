@@ -20,6 +20,8 @@ VIDEO, OLD = bytes(range(256)) * 4096, b"the old one" * 50
 
 
 class World:
+    disc = "DISC"  # the folder in Input that holds the files
+
     def __init__(self, root):
         self.root, self.input, self.finished = root, root / "Input", root / "Finished"
         for folder in (self.input / "DISC", self.finished):
@@ -33,7 +35,7 @@ class World:
         self.moves = Moves(self.store, root, self.busy)
 
     def source(self, n=1):
-        return self.input / "DISC" / f"{n}.mkv"
+        return self.input / self.disc / f"{n}.mkv"
 
     def destination(self, n=1):
         return self.finished / "TV Shows" / "Show" / f"Show - S01E{n:02d}.mkv"
@@ -42,9 +44,10 @@ class World:
         return self.finished / ".mediasleuth-replaced" / f"{n}.mkv"
 
     def add(self, n=1):
+        self.source(n).parent.mkdir(parents=True, exist_ok=True)  # a move removes it once it is empty
         self.source(n).write_bytes(VIDEO + bytes([n]))
         info = self.source(n).stat()
-        file = VideoFile(self.source(n), "DISC", info.st_size, info.st_mtime_ns)
+        file = VideoFile(self.source(n), self.disc, info.st_size, info.st_mtime_ns)
         self.store.save_review(1, {"title": "Show"}, [file], [MatchResult(
             file.key, Episode(1, n, "T", "", None), True, 1.0, None, 0.0, "why")])
         return next(r for r in self.store.review_rows() if r.file == file)
@@ -252,6 +255,7 @@ def test_settle_an_undo_stopped_while_restoring_the_replaced_file(world, restore
     world.run()
     [move] = world.store.moves()
     world.store.update_move(move.id, status="undoing")
+    world.source().parent.mkdir()
     os.replace(world.destination(), world.source())
     if restored == "reserved":
         world.destination().touch()
@@ -309,6 +313,84 @@ def test_killed_at_any_step_loses_nothing(world, action, drives, die_at, replaci
         world.undo()
         assert world.whole(world.source()) and world.destination().exists() is replacing
         assert world.statuses() == ["undone"]
+
+
+# --- the folders a move leaves empty in Input
+
+def in_side(world):
+    world.disc = "Show/Disc 1"
+    world.source().parent.mkdir(parents=True)
+    return world.input / "Show"
+
+
+def test_a_move_removes_the_folders_it_leaves_empty(world):
+    show = in_side(world)
+    world.approve(1, 2)
+    world.run()
+    assert world.statuses() == ["moved", "moved"] and not show.exists()
+    assert (world.input / "DISC").is_dir()  # empty before, and not used by these files
+    world.undo()
+    assert world.whole(world.source(1), 1) and world.whole(world.source(2), 2)
+
+
+def test_a_folder_stays_until_its_last_file_has_moved(world):
+    world.approve(1, 2)
+    world.add_old(2)  # so the second one is refused
+    world.run()
+    assert world.statuses() == ["moved", "failed"] and world.whole(world.source(2), 2)
+
+
+@pytest.mark.parametrize("theirs", ["Show/Disc 1/1.srt", "Show/Disc 1/.hidden", "Show/notes.txt", "Show/Disc 2/x.mkv"])
+def test_a_move_keeps_a_folder_with_anything_in_it(world, theirs):
+    show = in_side(world)
+    (world.input / theirs).parent.mkdir(exist_ok=True)
+    (world.input / theirs).write_bytes(b"")
+    (show / "Disc 1/.DS_Store").write_bytes(b"view")
+    world.approve(1)
+    world.run()
+    assert world.statuses() == ["moved"] and (world.input / theirs).exists()
+    assert (show / "Disc 1").exists() == (show / "Disc 1/.DS_Store").exists() == ("Disc 1" in theirs)
+
+
+def test_a_folder_with_only_finders_own_file_counts_as_empty(world):
+    show = in_side(world)
+    for folder in (show, show / "Disc 1"):
+        (folder / ".DS_Store").write_bytes(b"view")
+    world.approve(1)
+    world.run()
+    assert not show.exists()
+
+
+def test_input_itself_stays(world):
+    world.disc = ""
+    world.approve(1)
+    (world.input / "DISC").rmdir()
+    world.run()
+    assert world.statuses() == ["moved"] and [f.name for f in world.input.iterdir()] == [MARKER]
+
+
+def test_a_linked_folder_is_left_alone(world):
+    real = world.root / "Elsewhere"
+    real.mkdir()
+    (real / ".DS_Store").write_bytes(b"view")
+    (world.input / "Link").symlink_to(real)
+    mover.remove_empty(world.input / "Link", world.input, (), stay=0)
+    assert (world.input / "Link").is_symlink() and (real / ".DS_Store").exists()
+
+
+def test_a_protected_folder_in_input_is_never_removed(world):
+    mover.remove_empty(world.input / "DISC", world.input, (world.input / "DISC",), stay=0)
+    assert (world.input / "DISC").is_dir()
+
+
+def test_an_interrupted_move_clears_the_folders_too(world):
+    world.approve(1)
+    [move] = world.store.moves()
+    world.store.update_move(move.id, status="moving")
+    world.destination().parent.mkdir(parents=True)
+    os.replace(world.source(), world.destination())
+    world.restart()
+    assert world.statuses() == ["moved"] and not world.source().parent.exists()
 
 
 # --- undo
@@ -386,6 +468,7 @@ def test_an_interrupted_undo_clears_the_folders_too(world, monkeypatch):
     world.run()
     [move] = world.store.moves()
     world.store.update_move(move.id, status="undoing")
+    world.source().parent.mkdir()
     os.replace(world.destination(), world.source())
     world.restart()
     assert world.statuses() == ["undone"] and list(shows.iterdir()) == []
@@ -394,7 +477,7 @@ def test_an_interrupted_undo_clears_the_folders_too(world, monkeypatch):
 def test_undo_recreates_the_disc_folder(world):
     world.approve(1)
     world.run()
-    world.source().parent.rmdir()
+    assert not world.source().parent.exists()
     world.undo()
     assert world.whole(world.source())
 
@@ -404,6 +487,7 @@ def test_undo_refused_when_name_taken_or_file_changed(world, problem):
     world.approve(1)
     world.run()
     if problem == "taken":
+        world.source().parent.mkdir()
         world.source().write_bytes(b"new")
     elif problem == "changed":
         world.destination().write_bytes(b"new")
@@ -689,6 +773,7 @@ def test_keep_both_ends_a_copied_move(world, locked):
 def test_undo_does_not_give_a_file_another_ones_match(world):
     world.approve(1)
     world.run()
+    world.source().parent.mkdir()
     world.source().write_bytes(b"another video with the same name")
     info = world.source().stat()
     file = VideoFile(world.source(), "DISC", info.st_size, info.st_mtime_ns)
