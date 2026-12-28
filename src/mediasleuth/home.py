@@ -14,6 +14,7 @@ from .names import guesses_from, parse_folder_name
 from .reading import file_name
 from .review import CHOICE, Item
 from .runner import Group
+from .show_run import Whole
 
 _CD = re.compile(r"\s*\bcd\s*\d$", re.IGNORECASE)
 _PART = re.compile(r" - pt\d+$")
@@ -42,6 +43,7 @@ class Opening:
     progress: tuple[int, int] | None = None
     about: str = ""  # the show or movie that `now` is about, which has a card on the page
     card: bool = True  # unless this is False
+    tab: str = ""  # what the browser tab starts with, if `progress` doesn't say it
 
 
 @dataclass(frozen=True)
@@ -92,7 +94,7 @@ class State:
     key_once: str = "It’s free, and you enter it once each time the app starts."
     refused: bool = False  # OpenSubtitles didn't let the files in `waiting` download without a login
     names: str = ""  # the show from Fix names that is being matched, if it isn't Input
-    names_now: str = ""  # what is done with it
+    whole: Whole | None = None  # how far all of the matching is
 
     @property
     def to_review(self) -> int:
@@ -123,6 +125,10 @@ def matching_now(done: int, total: int, doing: str = "") -> str:
             f"File {min(done + 1, total)} of {total}")
 
 
+def sentence(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def after_name(now: str) -> str:
     """What `matching_now` says, to go on after the name of the show and a colon."""
     now = now.removeprefix("Matching ") if now.startswith("Matching 1 ") else now
@@ -146,14 +152,16 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
     if s.matching and s.names:
         see = Action("See details", f"/batch/{s.batch}?watching=1&names=1")
         yield Opening(f"Matching {s.names}", "This is the show you chose on Fix names. You can leave this page, and the app "
-                      "carries on.", "c", s.names_now, "", None, (see,), progress=s.matching, about=s.names, card=False), Line(
+                      "carries on.", "c", s.whole.text if s.whole else "matching has started", "", None, (see,),
+                      progress=s.whole and s.whole.bar, about=s.names, card=False, tab=s.whole.tab if s.whole else ""), Line(
             f"The app is matching {s.names} for Fix names.", see)
     elif s.matching:
         done, total = s.matching
         see = Action("See details", f"/batch/{s.batch}?watching=1")
         yield Opening("Matching files", "You can leave this page, and the app carries on. Files stay in this list until you "
-                      "approve their new names.", "c", matching_now(done, total, s.doing), doing_now(s.doing), None, (see,),
-                      progress=None if total == 1 else s.matching), Line("The app is matching files.", see)
+                      "approve their new names.", "c", sentence(s.whole.text) if s.whole else matching_now(done, total, s.doing),
+                      doing_now(s.doing), None, (see,), tab=s.whole.tab if s.whole else "",
+                      progress=s.whole.bar if s.whole else None if total == 1 else s.matching), Line("The app is matching files.", see)
     if s.moving:
         see = Action("See details", "/moves")
         yield Opening("Moving files", "Every copy is checked before the original is removed.", "c",

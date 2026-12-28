@@ -1,7 +1,8 @@
-"""How far the matching of a show's own folder is, for the page that follows it.
+"""How far a matching is: all of it, and in more detail for a show's own folder.
 
 It is only in memory, because a matching ends when the app does. The files are gone through more than once: each step
-takes only the files that still need it, so its count starts again.
+takes only the files that still need it, so its count starts again. The step is always said with the count, and the bar is
+for the whole matching, so that nobody thinks work was lost.
 """
 
 from collections.abc import Sequence
@@ -17,6 +18,83 @@ STEPS = {"subtitles": ("Subtitles", "subtitle-file", "Reading lengths and subtit
          "screen": ("Text on screen", "title-card", "Reading the text on screen"),
          "spoken": ("Listening", "what-is-said", "Listening to what is said"),
          COMPARE: ("Compare", "match", "Comparing clues")}
+
+
+def order_of(listens: bool) -> list[str]:
+    return [step for step in STEPS if step != "spoken" or listens]
+
+
+@dataclass(frozen=True)
+class Whole:
+    """All of a matching. First the subtitles of every file are read, then the other steps follow for each show in turn.
+    Movies have one step instead of those, in which each movie is worked out on its own."""
+
+    movies: tuple[bool, ...]  # for each show or group of movies, whether it is movies
+    listens: bool = True
+    place: int = -1  # the one it is busy with. -1 while it reads the subtitles of all
+    step: str = "subtitles"
+    done: int = 0
+    total: int = 0
+    downloading: bool = False
+    downloads: int = 0
+
+    def enter(self, place: int) -> "Whole":
+        return replace(self, place=place, step="screen", done=0, total=0, downloading=False, downloads=0)
+
+    def begin(self, step: str, many: int) -> "Whole":
+        return replace(self, step=step, done=0, total=many) if many or step == COMPARE else self
+
+    def at(self, done: int, total: int) -> "Whole":
+        return replace(self, done=done, total=total)
+
+    def fetching(self, now: bool, got: int = 0) -> "Whole":
+        return replace(self, downloading=now, downloads=self.downloads + got)
+
+    @property
+    def _is_movies(self) -> bool:
+        return self.place >= 0 and self.movies[self.place]
+
+    @property
+    def number(self) -> int:
+        return 2 if self._is_movies else order_of(self.listens).index(self.step) + 1
+
+    @property
+    def last(self) -> int | None:
+        """How many steps there are. The page calls them parts, because Match itself is step 1 of the page's own.
+        None while shows and movies, which differ, are read together."""
+        if self.place < 0 and len(set(self.movies)) > 1:
+            return None
+        return 2 if (self.movies[self.place] if self.place >= 0 else all(self.movies)) else len(order_of(self.listens))
+
+    @property
+    def count(self) -> tuple[int, int] | None:
+        """The file it is at and how many this step has. None if there is nothing to count."""
+        return (self.done + 1, self.total) if self.done < self.total and self.total > 1 else None
+
+    @property
+    def step_text(self) -> str:
+        what = ("working out which movie it is" if self._is_movies else "getting subtitles" if self.downloading else
+                "comparing" if self.step == COMPARE else STEPS[self.step][0].lower())
+        return f"part {self.number}{f' of {self.last}' if self.last else ''}, {what}"
+
+    @property
+    def text(self) -> str:
+        """To go on after a name and a colon."""
+        if self.count and not self.downloading:
+            return f"{self.step_text}, file {self.count[0]} of {self.count[1]}"
+        return f"{self.step_text}, {self.downloads} so far" if self.downloading and self.downloads else self.step_text
+
+    @property
+    def tab(self) -> str:
+        return f"Part {self.number}: {self.count[0]}/{self.count[1]}" if self.count and not self.downloading else f"Part {self.number} ·"
+
+    @property
+    def bar(self) -> tuple[int, int]:
+        """How much of the steps is behind it. This never goes back. A step can take longer than another."""
+        each = len(order_of(self.listens)) - 1  # steps of each show, after the first one
+        began = 0 if self.place < 0 else 1 + each * self.place + (0 if self._is_movies else self.number - 2)
+        part = min((2 * self.done + 1) / (2 * self.total), 1) if self.total else 0
+        return int(1000 * (began + part * (each if self._is_movies else 1)) / (1 + each * len(self.movies))), 1000
 
 
 @dataclass(frozen=True)
@@ -89,15 +167,9 @@ class ShowRun:
         return STEPS[self.step][2] if self.counts else "Looking through the files"
 
     @property
-    def progress(self) -> tuple[int, int] | None:
-        """How far this step is. None if there is nothing to count."""
-        return (self.done, len(self.todo)) if self.now and len(self.todo) > 1 else None
-
-    @property
-    def headline(self) -> str:
-        if self.progress:
-            return f"{self.doing}, file {self.done + 1} of {len(self.todo)}"
-        return f"{self.doing}, {self.downloads} so far" if self.downloading and self.downloads else self.doing
+    def whole(self) -> Whole:
+        return Whole((False,), self.listens, -1 if self.step == "subtitles" else 0, self.step, self.done, len(self.todo),
+                     self.downloading, self.downloads)
 
     @property
     def shown(self) -> VideoFile:
@@ -106,14 +178,15 @@ class ShowRun:
 
     @property
     def steps(self) -> list[Step]:
-        order = [step for step in STEPS if step != "spoken" or self.listens]
+        order = order_of(self.listens)
         found, place = [], order.index(self.step)
         for number, step in enumerate(order):
             name, icon, _ = STEPS[step]
             if self.counts.get(step) == 0 and step != COMPARE:
                 found.append(Step(name, icon, "skipped", "Not needed"))
             elif number < place:
-                found.append(Step(name, icon, "done", "Done"))
+                many = self.counts.get(step, 0)
+                found.append(Step(name, icon, "done", f"Done, {many} file{'' if many == 1 else 's'}"))
             elif number == place:
                 found.append(Step(name, icon, "now", "Now"))
             else:

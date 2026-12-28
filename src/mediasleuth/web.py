@@ -23,7 +23,7 @@ from .choosing import FILM_ICON, KEEP_A_DAY, picture, save_show, show_choices
 from .fix_pages import add_fix_pages
 from .history_pages import add_history_pages
 from .home import (Ask, Job, Matching, State, after_name, ask_of, by_need, doing_now, files as files_text, folders_of, jobs, matching_now,
-                   opening, solved, when)
+                   opening, sentence, solved, when)
 from .keys import NEEDS_LOGIN, Keys, SavedKeys
 from .lengths import Lengths
 from .library import NotAShow, read_show
@@ -44,7 +44,7 @@ from .review import CHOICE, Item, decided_by, evidence_of, is_movie, kind_of, si
 from .review_pages import WAIT_FOR_KEPT_S, add_review_pages
 from .runner import LIMIT_REACHED, Group, Runner, build_groups, leave_alone, movie_mark, not_alone
 from .scan import VIDEO_EXTENSIONS, InputUnavailable, scan_input
-from .show_run import ShowRun
+from .show_run import ShowRun, Whole
 from .settings_pages import add_settings_pages
 from .server import Server, host_allowed
 from .setup_pages import add_setup_pages
@@ -419,6 +419,12 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         """How far the matching of a show's own folder is, if that is what runs now."""
         return runner.show if batch["status"] == "running" and batch["id"] == store.latest_batch_id() else None
 
+    def whole_of(batch: dict) -> Whole | None:
+        """How far the running matching is. None in the moment before the app knows its files."""
+        if run := show_run(batch):
+            return run.whole
+        return runner.whole if batch["status"] == "running" and batch["id"] == store.latest_batch_id() else None
+
     def movie_named(folder: str) -> str:
         """The movie on TMDB with exactly this folder's name, or empty."""
         for guess in movie_guesses(PurePath(folder).name):
@@ -472,7 +478,6 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         latest = store.latest_batch_id()
         stopped, resets = why_waiting([item.row for item in items if item.kind == NEEDS_SUBTITLES])
         batch = store.batch(latest) if latest else {"status": "", "done": 0, "total": 0, "label": ""}
-        run = show_run(batch) if latest else None
         of_names = runner.names_in if latest and batch["status"] == "running" else None
         approval = max((move.approval for move in found_moves), default=0)
         now = [move for move in found_moves if move.approval == approval or move.status in OPEN_MOVES]
@@ -484,8 +489,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             finished_away = True
         return State(
             input_dir, bool(keys.get("tmdb_key")), latest, batch["status"],
-            (run.progress or (0, 0) if run else (batch["done"], batch["total"])) if batch["status"] == "running" else None,
-            batch["label"],
+            (batch["done"], batch["total"]) if batch["status"] == "running" else None, batch["label"],
             (sum(move.status == "moved" for move in now), len(now)) if moves.running else None,
             fixes.running, away, sum(move.status in OPEN_MOVES for move in found_moves),
             any(one.status in OPEN_FIXES for one in fix_sets), finished_away,
@@ -496,7 +500,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             resets, opensubtitles_problem(), speech_notice(), unreadable, stopped == LIMIT_REACHED,
             "" if not opensubtitles_problem() else "login" if keys.get("os_key") else "key", server.key_once,
             stopped == LOGIN_NEEDED and not keys.get("os_user"), of_names.name if of_names else "",
-            after_name(run.headline) if run else "matching has started")
+            whole_of(batch) if latest else None)
 
     def why_waiting(rows: list[ReviewRow]) -> tuple[str, str]:
         """What stopped the subtitles for these files, if it can still be so, and when a limit resets."""
@@ -746,8 +750,10 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         if watching and not still and batch["status"] == "done" and saved:
             return RedirectResponse("/fix" if names else "/review", 303)
         about, cards = being_matched(batch, names) if running else ("", [])
-        now = matching_now(batch["done"], batch["total"], batch["label"])
-        return page(request, "batch.html", run=run, headline=after_name(run.headline) if run else "", about=run.name if run else about, cards=cards, batch=batch, when=when(batch["started_at"]), running=running, still=still, names=names,
+        about = run.name if run else about
+        whole = whole_of(batch)
+        now = sentence(whole.text) if whole else matching_now(batch["done"], batch["total"], batch["label"])
+        return page(request, "batch.html", run=run, whole=whole, about=about, cards=cards, batch=batch, when=when(batch["started_at"]), running=running, still=still, names=names,
                     matching_now=after_name(now) if about else now, doing_now=doing_now(batch["label"]),
                     finished=watching and batch["status"] == "done" and saved,
                     entries=[] if running or watching else [_entry(e) for e in saved],

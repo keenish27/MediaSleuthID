@@ -264,7 +264,7 @@ td.on,td.on .fo{white-space:normal!important;min-width:0}td.on{overflow-wrap:any
 .runsteps .now .dot,.runsteps .done .dot{background:var(--ink);color:var(--ko,var(--panel));border-color:var(--ink)}
 .runsteps .now .dot{border-radius:9px;outline:2px solid var(--ink);outline-offset:3px}.runsteps .now .wt>span{font-weight:700}
 .runsteps :is(.next,.skipped) .dot{border-style:dashed}
-.runrows{margin-top:18px;border-top:1px solid var(--line)}
+.runwhat{margin:18px 0 6px;font-weight:600}.runrows{border-top:1px solid var(--line)}
 .runrows li{display:grid;grid-template-columns:minmax(110px,max-content) minmax(0,1fr) 150px;gap:4px 18px;align-items:center;min-height:42px;border-bottom:1px solid var(--line)}
 .runrows li:last-child{border-bottom:0}.runrows b{font-weight:600}.runrows .now b,.runrows .now>span{font-weight:700}
 .runrows progress{height:10px;background:transparent;border:2px solid currentColor}.runrows progress::-webkit-progress-bar{background:transparent}.runrows progress::-webkit-progress-value{background:currentColor}.runrows progress::-moz-progress-bar{background:currentColor}

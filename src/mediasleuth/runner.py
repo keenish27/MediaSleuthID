@@ -22,7 +22,7 @@ from .picture import read_screen as read_video_screen
 from .reading import STILL_COPYING, add_reading, file_name
 from .review import is_movie, title_id
 from .scan import InputUnavailable, find_growing as find_growing_files, scan_input
-from .show_run import COMPARE, ShowRun
+from .show_run import COMPARE, ShowRun, Whole
 from .store import Store
 from .tmdb import ServiceError, Tmdb
 
@@ -304,6 +304,7 @@ class Runner:
         self.only: Collection[str] | None = None  # the files of the running batch, if not all of Input
         self.now: Collection[str] = ()  # the files of the show it is busy with, or all movies
         self.names_in: Path | None = None  # the show's own folder that is matched, if not Input
+        self.whole: Whole | None = None  # how far all of it is
         self.show: ShowRun | None = None  # how far it is, if it matches a show's own folder
         self.continues_at: float | None = None  # when waiting files run again by themselves
         store.mark_interrupted()
@@ -323,7 +324,7 @@ class Runner:
                 return None
             self._stop_timer()
             self.only, self.now, self.show = () if names_in else only, (), None
-            self.names_in = names_in
+            self.names_in, self.whole = names_in, None
             batch_id = self._store.start_batch()
 
             def work() -> None:
@@ -396,7 +397,7 @@ class Runner:
                                       f"at {Path(place.filename).name}:{place.lineno}")
         finally:
             self._store.finish_batch(batch_id, status)
-            self.show = None
+            self.show = self.whole = None
 
     def _run(self, batch_id: int, fetch_all: bool, only: Collection[str] | None,
              names_in: Path | None) -> None:
@@ -458,8 +459,11 @@ class Runner:
         if fetch_all:
             self._fetch_all(batch_id, [g for g in groups if g.kind == "tv"], tmdb, downloads, log)
         else:
+            self.whole = Whole(tuple(group.kind == "movie" for group in groups),
+                               bool(self._read_speech) and self._store.get_setting("use_speech") != "0")
             clues = self._read_all(batch_id, [f for g in groups for f in g.files], log)
-            for group in groups:
+            for place, group in enumerate(groups):
+                self.whole = self.whole.enter(place)
                 self.now = frozenset(file.key for file in group.files)
                 (self._match_movies if group.kind == "movie" else self._match)(
                     batch_id, group, clues, tmdb, downloads, log, only)
@@ -469,11 +473,21 @@ class Runner:
     def _progress(self, batch_id: int, done: int, total: int, label: str) -> None:
         if self.show:
             self.show = self.show.at(done)
+        if self.whole:
+            self.whole = self.whole.at(done, total)
         self._store.set_progress(batch_id, done, total, label)
 
     def _begin(self, step: str, files: Sequence[VideoFile] = ()) -> None:
         if self.show:
             self.show = self.show.begin(step, files)
+        if self.whole:
+            self.whole = self.whole.begin(step, len(files))
+
+    def _fetching(self, now: bool, got: int = 0) -> None:
+        if self.show:
+            self.show = self.show.fetching(now, got)
+        if self.whole:
+            self.whole = self.whole.fetching(now, got)
 
     def _read_all(self, batch_id: int, files: list[VideoFile], log) -> dict[str, FileClues]:
         self._store.set_progress(batch_id, 0, len(files), "Checking for files still being copied")
@@ -533,13 +547,11 @@ class Runner:
 
         def fetch(episode: Episode, another: bool = False) -> Reference | None:
             if not downloads.stopped:
-                if self.show:
-                    self.show = self.show.fetching(True)
+                self._fetching(True)
                 self._store.set_progress(batch_id, 0, 0, f"Downloading subtitles for {episode.code}")
             reference = downloads.fetch(group.tmdb_id, episode, another)
             if reference is not None:
-                if self.show:
-                    self.show = self.show.fetching(True, got=1)
+                self._fetching(True, got=1)
                 _warn_about_cut(episode, reference.srt, log)
             return reference
 
@@ -550,8 +562,7 @@ class Runner:
                                        group.show, whole_show,
                                        lambda episode: fetch(episode, another=True),
                                        downloads.without_others(group.tmdb_id, episodes))
-        if self.show:
-            self.show = self.show.fetching(False)
+        self._fetching(False)
         self._store.set_progress(batch_id, len(group.files), len(group.files), "Comparing clues")
         for code in sorted(outcome.misfiled):
             log(f"{code}: some subtitles listed for it seem to belong to another episode, so they "
@@ -580,7 +591,7 @@ class Runner:
             group.files, clues, tmdb, self._store, downloads, self._read_screen,
             self._read_speech if self._store.get_setting("use_speech") != "0" else None,
             self._store.get_setting("confirm_likely") == "1", log,
-            lambda done, total, label: self._store.set_progress(batch_id, done, total, label))
+            lambda done, total, label: self._progress(batch_id, done, total, label))
         found = [one for one in found if only is None or one.file.key in only
                  or not (one.result.strong or one.failed)]
         self._store.save_results(batch_id, _details(group, [], downloads), [one.result for one in found])

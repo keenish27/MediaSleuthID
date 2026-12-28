@@ -6,10 +6,10 @@
 {% set here = "/batch/" ~ batch.id ~ "?watching=1" ~ ("&names=1" if names else "") %}
 {% set last = "Rename" if names else "Move" %}
 {% block refresh %}{% if running and not still %}{{ kit.live(5) }}{% endif %}{% endblock %}
-{% set progress = (run.progress if run else (batch.done, batch.total) if batch.total > 1) if running %}
-{% block tab %}{% if running %}{{ tab(about or ("Matching" if progress), progress, "Matching") }}{% elif finished %}Done · MediaSleuthID{% elif batch.status in ("failed", "interrupted") %}Stopped · MediaSleuthID{% else %}{{ super() }}{% endif %}{% endblock %}
+{% set progress = ((batch.done, batch.total) if batch.total > 1) if running %}
+{% block tab %}{% if running %}{{ tab(about or ("Matching" if progress or whole), progress, "Matching", whole.tab if whole) }}{% elif finished %}Done · MediaSleuthID{% elif batch.status in ("failed", "interrupted") %}Stopped · MediaSleuthID{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block title %}{{ "Matching files" if running else "Matching is finished" if finished else "Matching log" }}{% endblock %}
-{% set again = "The app goes through the files more than once, so the count can start again." %}
+{% set again = "The bar is for the whole match. Each part counts its own files, so the number starts again at 1." %}
 {% set again_wide %}<span class="nph">{{ again }}</span>{% endset %}
 {% macro lines() %}{% if recent %}<details{% if batch.status == "failed" %} open{% endif %}><summary>{{ kit.icon("chevron") }}Latest log lines</summary><pre>{% for line in recent %}{{ line }}
 {% endfor %}</pre></details>{% endif %}{% endmacro %}
@@ -20,11 +20,11 @@
 <p class="stage">Matching now</p><p class="say1">{{ run.doing }}</p>
 <p class="nowf">{% if run.now %}{{ kit.name(run.now.path.name) }}{% else %}All files together{% endif %}</p></div>
 <div class="runparts"><ol class="runsteps" aria-label="What the app does with this show">{% for step in run.steps %}<li class="{{ step.state }}"{% if step.state == "now" %} aria-current="step"{% endif %}><span class="dot">{{ kit.icon("check" if step.state == "done" else step.icon) }}</span><span class="wt"><b>{{ step.name }}</b><span>{{ step.note }}</span></span></li>{% endfor %}</ol>
-<ul class="runrows" aria-label="Seasons in this step">{% for one in run.rows %}<li class="{{ one.state }}"><b>{{ one.name }}</b>{% if one.todo %}<progress value="{{ one.done }}" max="{{ one.todo }}" aria-hidden="true"></progress>{% else %}<span class="nobar"></span>{% endif %}<span>{{ one.says }}</span></li>{% endfor %}</ul></div></li></ul>{% endmacro %}
+<p class="runwhat">In {{ whole.step_text }}:</p><ul class="runrows" aria-label="Seasons in this step">{% for one in run.rows %}<li class="{{ one.state }}"><b>{{ one.name }}</b>{% if one.todo %}<progress value="{{ one.done }}" max="{{ one.todo }}" aria-hidden="true"></progress>{% else %}<span class="nobar"></span>{% endif %}<span>{{ one.says }}</span></li>{% endfor %}</ul></div></li></ul>{% endmacro %}
 {% block page %}
 {% if running %}
 {% call strip("c", kit.steps(1, last)) %}<h1>{% if about %}Matching {{ kit.name(about) }}{% else %}Matching files{% endif %}</h1><p class="lead">You can close this page. {{ "Nothing is renamed." if names else "Nothing is moved or changed." }}</p>{% endcall %}
-{% call act(of_show(about, headline) if run else of_show(about, matching_now, cards|selectattr("busy")|list|length > 0), again_wide if run else doing_now or "Starting.", run.progress or (0, 0) if run else none if batch.total == 1 else (batch.done, batch.total or 0)) %}{% if still %}<a class="btn second" href="{{ here }}&amp;still=1">Refresh now</a>{% endif %}{% endcall %}
+{% call act(of_show(about, matching_now) if run else of_show(about, matching_now, cards|selectattr("busy")|list|length > 0), again_wide if run else doing_now or "Starting.", whole.bar if whole else none if batch.total == 1 else (batch.done, batch.total or 0)) %}{% if still %}<a class="btn second" href="{{ here }}&amp;still=1">Refresh now</a>{% endif %}{% endcall %}
 <div class="w ph2">{% if run %}{{ whole_show() }}{% endif %}{% if cards %}<h2 class="vh">What is being matched</h2>{% set seen = namespace(busy=false) %}
 <ul class="jobs">{% for card in cards %}<li class="job j-{{ card.kind }}{{ " busy" if card.busy else " waits" if card.waits }}"><div class="poster"><img src="/input/picture?file={{ card.files[0].path|urlencode }}&amp;v={{ card.files[0].seen }}" alt="" width="320" height="180" loading="lazy">{% if card.busy %}{{ glass() }}{% endif %}</div>
 <div class="tx"><h3{% if card.busy and not seen.busy %} id="working"{% set seen.busy = true %}{% endif %}>{{ kit.name(card.title) }}</h3>

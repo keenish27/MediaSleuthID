@@ -7,7 +7,7 @@ import pytest
 
 from helpers import words
 from mediasleuth.library import read_show
-from mediasleuth.show_run import COMPARE, ShowRun
+from mediasleuth.show_run import COMPARE, ShowRun, Whole
 from test_web import plain, site  # noqa: F401
 
 
@@ -42,12 +42,12 @@ def test_the_page_shows_the_show_its_steps_and_its_seasons(running):
     run = running.run
     page = running.show(run.begin("subtitles", run.files).at(3).begin("screen", run.files[1:]).at(1))
     said = words(page.replace("<", " <"))
-    assert "Night Show : reading the text on screen, file 2 of 2" in said
+    assert "Night Show : part 2 of 4, text on screen, file 2 of 2" in said
     assert "3 files Matching now Reading the text on screen c.mkv" in said
-    assert "Subtitles Done Text on screen Now Listening Only if needed Compare At the end" in said
-    assert "Season 1 Done Season 2 File 1 of 1" in said
-    assert "goes through the files more than once, so the count can start again" in said
-    assert title(page) == "2/2 MediaSleuthID: Night Show"
+    assert "Subtitles Done, 3 files Text on screen Now Listening Only if needed Compare At the end" in said
+    assert "In part 2 of 4, text on screen: Season 1 Done Season 2 File 1 of 1" in said
+    assert "The bar is for the whole match. Each part counts its own files" in said
+    assert title(page) == "Part 2: 2/2 MediaSleuthID: Night Show"
     assert page.count('id="working"') == page.count('href="#working"') == 1
     assert page.count('aria-current="step"') == 2  # Match, and the step within it
 
@@ -60,9 +60,9 @@ def test_no_match_is_called_right_or_wrong_before_the_end(running):
 
 def test_downloads_are_shown(running):
     page = running.show(running.run.begin(COMPARE).fetching(True, got=12))
-    assert "getting subtitles to compare, 12 so far" in words(page)
-    assert title(page) == "Matching · MediaSleuthID: Night Show"
-    assert "<progress" not in page  # nothing to count, and Firefox would draw a full bar
+    assert "part 4 of 4, getting subtitles, 12 so far" in words(page)
+    assert title(page) == "Part 4 · MediaSleuthID: Night Show"
+    assert re.search(r'<progress value="150\d" max="2000"', page)  # three of the four steps are behind it
 
 
 def test_the_picture_is_of_the_file_it_is_busy_with(running):
@@ -78,9 +78,9 @@ def test_home_leads_to_the_show_and_says_how_far_it_is(running):
     run = running.run
     running.show(run.begin("subtitles", run.files).at(1))
     page = running.get("/").text
-    assert "Matching Night Show" in words(page) and "reading lengths and subtitles, file 2 of 3" in words(page)
+    assert "Matching Night Show" in words(page) and "part 1 of 4, subtitles, file 2 of 3" in words(page)
     assert re.search(r'href="/batch/\d+\?watching=1&amp;names=1"', page) and "#working" not in page
-    assert title(page) == "2/3 MediaSleuthID: Night Show"
+    assert title(page) == "Part 1: 2/3 MediaSleuthID: Night Show"
     assert "until you approve their new names" not in words(page)
 
 
@@ -138,3 +138,19 @@ def test_every_page_has_the_icons_and_they_need_no_login(site):  # noqa: F811
     assert [rel for rel, _ in links] == ["icon", "icon", "apple-touch-icon"]
     kinds = [site.get(to).headers["content-type"] for _, to in links]
     assert "icon" in kinds[0] and kinds[1:] == ["image/svg+xml", "image/png"]
+
+
+def test_files_of_input_say_the_step_as_well(site):  # noqa: F811
+    site.enter_keys()
+    site.use_input("ATLANTIC_LIGHTHOUSES_S4D1/a.mkv", "ATLANTIC_LIGHTHOUSES_S4D1/b.mkv")
+    batch = site.store.start_batch()
+    site.store.set_progress(batch, 0, 2, "Reading on-screen text in ATLANTIC_LIGHTHOUSES_S4D1/a.mkv")
+    runner = site.app.state.runner
+    runner.whole = Whole((False,)).at(1, 2).enter(0).at(0, 2)
+    try:
+        for path in ("/", f"/batch/{batch}?watching=1"):
+            page = site.get(path).text
+            assert "Season 4: part 2 of 4, text on screen, file 1 of 2" in words(page)
+            assert title(page) == "Part 2: 1/2 MediaSleuthID: Atlantic Lighthouses, Season 4"
+    finally:
+        runner.whole = None

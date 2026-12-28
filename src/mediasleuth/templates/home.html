@@ -2,7 +2,7 @@
 {% from "_kit.html" import strip, act, tab, of_show, glass, count, naming with context %}
 {% set body = "home" %}
 {% block title %}Home{% endblock %}
-{% block tab %}{% if first.scene == "c" and working %}{% set doing = first.title.split(" ")[0] %}{{ tab(first.about or (doing if first.progress and first.progress[1] > 1), first.progress, doing) }}{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block tab %}{% if first.scene == "c" and working %}{% set doing = first.title.split(" ")[0] %}{{ tab(first.about or (doing if first.progress and first.progress[1] > 1), first.progress, doing, first.tab) }}{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block refresh %}{% if working and not still %}{{ kit.live(5) }}{% endif %}{% endblock %}
 {% macro press(action, cls="", label="") %}{% if action.post %}<form method="post" action="{{ action.to }}">{% for name, value in action.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="{{ cls or "btn" }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ action.label }}</button></form>{% else %}<a class="{{ cls or "btn" }}" href="{{ action.to }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ action.label }}</a>{% endif %}{% endmacro %}
 {% macro still_of(file) %}<img src="/input/picture?file={{ file.path|urlencode }}&amp;v={{ file.seen }}" alt="" width="320" height="180" loading="lazy">{% endmacro %}
