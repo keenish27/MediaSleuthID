@@ -135,6 +135,23 @@ def test_existing_user_keeps_everything(empty):
     assert home.status_code == 200 and "Step 1" not in home.text
 
 
+@pytest.mark.parametrize("address", ["/%61ccount", "/accoun%74", "/%2561ccount"])
+def test_first_login_is_only_made_at_its_plain_address(empty, address):
+    """A server's gateway guards that address, and could take another spelling for another page."""
+    answer = empty.stranger.post(address, data={"username": "Alex", "password": P, "again": P}, follow_redirects=False)
+    assert answer.status_code == 303 and answer.headers["location"] == "/account"
+    assert empty.store.account() is None
+
+
+@pytest.mark.parametrize("sent", [
+    {"content": b"username=" + b"a" * 100_000, "headers": {"Content-Type": "application/x-www-form-urlencoded"}},
+    {"files": {"username": ("a", b"a" * 100_000)}},
+    {"content": (b"&a=" + b"a" * 1000 for _ in range(100)), "headers": {"Content-Type": "application/x-www-form-urlencoded"}},
+], ids=["long field", "file", "no length given"])
+def test_a_stranger_cannot_send_much(ours, sent):
+    assert ours.stranger.post("/signin", **sent).status_code == 413
+
+
 def test_second_account_is_refused(ours):
     assert ours.stranger.get("/account").headers["location"] == "/signin"
     assert create(ours, "Sam", "another long one", "another long one").headers["location"] == "/signin?made=1"

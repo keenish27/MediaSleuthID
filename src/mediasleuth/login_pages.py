@@ -41,7 +41,9 @@ def add_login_pages(app: FastAPI, page: Callable, login: Login, has_files: Calla
         if request.state.user or path.startswith("/static/"):
             return None
         if not login.exists():
-            return None if path == CREATE else RedirectResponse(CREATE, 303)
+            # a server's gateway guards this address, and could take another spelling of it for another page
+            plain = request.scope.get("raw_path", b"").partition(b"?")[0] == CREATE.encode()
+            return None if path == CREATE and plain else RedirectResponse(CREATE, 303)
         if path == SIGN_IN:
             return None
         if request.method not in ("GET", "HEAD"):

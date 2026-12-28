@@ -78,6 +78,7 @@ _HEADERS = {
 LIVE = '<script src="/static/live.js?'  # Kit.live writes it
 CLOCK = '<time datetime="'  # a moment that the browser tells by its own clock
 MOST_FIELDS = 100_000  # Review sends up to three for each file, and the usual limit is 1,000
+MOST_BYTES, MOST_FROM_A_STRANGER = 20_000_000, 50_000  # a form is held in memory, so nobody may fill that
 
 
 def said(text: object) -> str:
@@ -93,13 +94,22 @@ class _LongForm(Request):
 
 
 class _LongFormRoute(APIRoute):
-    """Lets every page send a form about thousands of files."""
+    """Lets every page send a form about thousands of files, but not one of any size."""
 
     def get_route_handler(self):
         handle = super().get_route_handler()
 
         async def handle_long(request: Request):
-            return await handle(_LongForm(request.scope, request.receive))
+            most, taken = MOST_BYTES if request.state.user else MOST_FROM_A_STRANGER, 0
+
+            async def receive():
+                nonlocal taken
+                message = await request.receive()
+                taken += len(message.get("body", b""))
+                if taken > most:
+                    raise HTTPException(413, "That form is too large.")
+                return message
+            return await handle(_LongForm(request.scope, receive))
         return handle_long
 
 

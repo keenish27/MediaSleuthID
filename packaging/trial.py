@@ -20,7 +20,8 @@ from pathlib import Path
 
 NAME, PORT, HOST = "mediasleuth-trial", 18484, "umbrel.local:8484"
 GIVEN = "My made-up & test"  # the folder with videos, as it is called outside the container
-LIMITS = ("--memory", "2g", "--cpus", "2", "--init", "--user", "1000:1000")
+LIMITS = ("--memory", "2g", "--cpus", "2", "--init", "--user", "1000:1000",
+          "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true")
 SAID = "The quick brown fox jumps over the lazy dog. Every ship in the harbor waited for the morning tide."
 MADE_UP = {"tmdb_key": "MADEUPTMDBKEY", "os_key": "MADEUPOSKEY", "os_login": "none"}
 PASSWORD = "correct horse battery"
