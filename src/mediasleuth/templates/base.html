@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 {% block refresh %}{% endblock %}
-<title>{% block title %}{% endblock %} · MediaSleuthID</title>
+<title>{% block tab %}{% block title %}{% endblock %} · MediaSleuthID{% endblock %}</title>
+<link rel="icon" href="{{ kit.shared("icon.ico") }}" sizes="32x32">
+<link rel="icon" href="{{ kit.shared("icon.svg") }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ kit.shared("touch-icon.png") }}">
+<meta name="apple-mobile-web-app-title" content="MediaSleuthID">
 <link rel="stylesheet" href="{{ kit.file("style.css") }}">
 <link rel="stylesheet" href="{{ kit.shared("app.css") }}">
 </head>

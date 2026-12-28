@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, act, msg, still, count with context %}
+{% from "_kit.html" import strip, act, tab, msg, still, count with context %}
 {% set words = {"waiting": "Waiting", "moving": "Moving" if running else "Not finished", "copied": "Copied, not finished", "look": "Needs a look", "moved": "Moved", "failed": "Not moved", "cancelled": "Canceled", "undoing": "Undoing" if running else "Undo not finished", "undone": "Undone"} %}
 {% set icons = {"waiting": "still-to-do", "moving": "moving", "copied": "needs-a-look", "look": "needs-a-look", "moved": "moved", "failed": "not-moved", "cancelled": "canceled", "undoing": "undo", "undone": "undone"} %}
 {% set n = listed|length %}
@@ -11,6 +11,7 @@
 {% block refresh %}{% if running %}{{ kit.live(2) }}{% endif %}{% endblock %}
 {% macro title() %}{% if running %}Moving files{% elif not n %}Nothing has been moved yet{% elif moves.paused and (waiting or unsettled) %}Moving is paused{% elif waiting or unsettled %}Moving was interrupted{% elif done and missed %}{{ count(done, "file") }} moved, {{ missed }} didn’t{% elif done %}{{ count(done, "file") }} moved{% elif missed %}{{ count(missed, "file") }} didn’t move{% else %}{{ count(undone, "file is", "files are") }} back in Input{% endif %}{% endmacro %}
 {% block title %}{{ title() }}{% endblock %}
+{% block tab %}{% if running %}{{ tab("Moving", (done, n), "Moving") if n > 1 else "Moving · MediaSleuthID" }}{% else %}{{ super() }}{% endif %}{% endblock %}
 {% macro post(to, label, cls="") %}<form method="post" action="{{ to }}"><button class="btn {{ cls }}">{{ label }}</button></form>{% endmacro %}
 {% macro shot(move) %}{% if pictured(move) %}<img src="/history/{{ move.id }}/picture.jpg" alt="" width="320" height="180" loading="lazy">{% else %}<span class="noart">{{ kit.icon("file") }}</span>{% endif %}{% endmacro %}
 {% macro next() %}{% if left %}<a class="btn main" href="/review">Review the other {{ "file" if left == 1 else left }}</a>{% else %}<a class="btn main" href="/">Back to Home</a>{% endif %}{% endmacro %}

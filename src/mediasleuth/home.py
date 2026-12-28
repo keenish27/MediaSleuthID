@@ -41,6 +41,7 @@ class Opening:
     path: str = ""
     progress: tuple[int, int] | None = None
     about: str = ""  # the show or movie that `now` is about, which has a card on the page
+    card: bool = True  # unless this is False
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,8 @@ class State:
     needs: str = ""  # login or key, if that is missing for OpenSubtitles
     key_once: str = "It’s free, and you enter it once each time the app starts."
     refused: bool = False  # OpenSubtitles didn't let the files in `waiting` download without a login
+    names: str = ""  # the show from Fix names that is being matched, if it isn't Input
+    names_now: str = ""  # what is done with it
 
     @property
     def to_review(self) -> int:
@@ -140,7 +143,12 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
     choose, again = "/browse?use=", Action("Try again", "/")
     review = Action("Review 1 file" if s.to_review == 1 else f"Review all {s.to_review}", "/review")
     reviews = (review,) if s.to_review else ()
-    if s.matching:
+    if s.matching and s.names:
+        see = Action("See details", f"/batch/{s.batch}?watching=1&names=1")
+        yield Opening(f"Matching {s.names}", "This is the show you chose on Fix names. You can leave this page, and the app "
+                      "carries on.", "c", s.names_now, "", None, (see,), progress=s.matching, about=s.names, card=False), Line(
+            f"The app is matching {s.names} for Fix names.", see)
+    elif s.matching:
         done, total = s.matching
         see = Action("See details", f"/batch/{s.batch}?watching=1")
         yield Opening("Matching files", "You can leave this page, and the app carries on. Files stay in this list until you "

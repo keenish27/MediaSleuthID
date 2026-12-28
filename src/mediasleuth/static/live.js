@@ -24,7 +24,6 @@ function match(here, there) {
 
 async function update() {
   clearTimeout(timer);
-  if (document.hidden) return;  // it goes on when the page is seen again
   try {
     const answer = await fetch(location.href, { cache: "no-store" });
     if (answer.redirected) return location.replace(answer.url);  // finished, or signed out
@@ -35,8 +34,13 @@ async function update() {
       match(document.getElementById("main"), page.getElementById("main"));
     }
   } catch {}  // the app or the network is away for a moment: try again
-  timer = setTimeout(update, wait);
+  next();
 }
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden) update(); });
-timer = setTimeout(update, wait);
+function next() {  // a tab in the background still says how far it is, but asks only once a minute
+  clearTimeout(timer);
+  timer = setTimeout(update, document.hidden ? Math.max(wait, 60000) : wait);
+}
+
+document.addEventListener("visibilitychange", () => document.hidden ? next() : update());
+next();

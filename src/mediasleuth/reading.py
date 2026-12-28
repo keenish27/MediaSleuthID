@@ -19,13 +19,15 @@ def file_name(file: VideoFile) -> str:
 def add_reading(clues: dict[str, FileClues], files: Sequence[VideoFile], field: str,
                 read: Callable[[Path], object], doing: str, done: str,
                 save: Callable[[VideoFile, str, object], None], log: Callable[[str], None],
-                progress: Callable[[int, int, str], None]) -> None:
+                progress: Callable[[int, int, str], None],
+                begin: Callable[[list[VideoFile]], None] = lambda files: None) -> None:
     """Fill in one field of `clues` for the files that lack it.
 
-    A failed reading is logged and left empty, so the next run tries it again.
+    A failed reading is logged and left empty, so the next run tries it again. `begin` gets the files that lack it.
     """
     files = [f for f in files if getattr(clues[f.key], field) is None
              and clues[f.key].problem not in (UNREADABLE, f"Skipped: {STILL_COPYING}")]
+    begin(files)
     for number, file in enumerate(files):
         progress(number, len(files), f"{doing} {file_name(file)}")
         started = time.monotonic()

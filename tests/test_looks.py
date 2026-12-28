@@ -78,7 +78,7 @@ def test_nothing_from_the_made_up_shows_ships():
 def test_static_files_load_nothing_from_outside():
     for path in STATIC.rglob("*"):
         if path.is_file():
-            text = path.read_text().replace("http://www.w3.org/2000/svg", "")
+            text = path.read_text("latin-1").replace("http://www.w3.org/2000/svg", "")  # some are pictures
             assert not re.search(r"https?:|data:|@import|<script|<foreignObject", text, re.I), path
 
 

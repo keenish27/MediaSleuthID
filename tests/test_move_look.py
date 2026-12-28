@@ -19,11 +19,12 @@ def test_matching_page_can_stop_updating(site):  # noqa: F811
     batch = site.store.start_batch()
     site.store.set_progress(batch, 3, 9, "Reading D1_t00.mkv")
     page = site.get(f"/batch/{batch}?watching=1").text
-    assert 'http-equiv="refresh" content="5"' in page and "<title>(4 of 9) Matching files" in page
+    assert 'http-equiv="refresh" content="5"' in page and "<title>4/9 MediaSleuthID: Matching</title>" in page
+    assert "Turn off auto-refresh" in page and "Matching carries on either way." in page
     assert "Reading the length and subtitles of D1_t00.mkv." in page and "File 4 of 9" in page and "Nothing is moved or changed." in page
     assert f'href="/batch/{batch}?watching=1&amp;still=1"' in page
     still = site.get(f"/batch/{batch}?watching=1&still=1").text
-    assert "http-equiv" not in still and "Update now" in still
+    assert "http-equiv" not in still and "Refresh now" in still and "Turn on auto-refresh" in still
     assert f'href="/batch/{batch}?watching=1"' in still
 
 

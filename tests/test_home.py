@@ -342,7 +342,7 @@ def test_details_show_everything_in_a_large_match(site):  # noqa: F811
     assert "Matching Atlantic Lighthouses, Season 4" in page and "Season 4: file 1 of 2" in page
     for path in ("/", f"/batch/{batch}?watching=1"):  # the pages and their titles count alike
         shown = words(site.get(path))
-        assert "Season 4: file 1 of 2" in shown and "(1 of 2)" in shown and "0 of 2" not in shown
+        assert "Season 4: file 1 of 2" in shown and "1/2 MediaSleuthID: Atlantic Lighthouses, Season 4" in shown and "0 of 2" not in shown
     assert "Atlantic Lighthouses, Season 3 Waiting its turn." in page and "Season 4 Matching now" in page
 
 

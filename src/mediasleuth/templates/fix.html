@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, msg, count, still, to_keys with context %}
+{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys with context %}
 {% set current = "Fix names" %}
 {% set body = "renamed moved" if renamed else "fixn" %}
 {% set n = reading.unmatched if reading else 0 %}
@@ -9,6 +9,7 @@
 {% macro half_videos() %}{{ count(half|map(attribute="files")|sum(start=())|selectattr("video")|list|length, "file is", "files are") }}{% endmacro %}
 {% macro title() %}{% if fixes.running %}Renaming files{% elif interrupted %}Renaming was interrupted{% elif half %}{{ half_videos() }} only partly renamed{% elif fixes.paused and waiting %}Renaming is paused{% elif waiting %}{{ sizes(waiting) }} {{ "is" if sizes(waiting) == "1 file" else "are" }} waiting to be renamed{% elif renamed %}{{ count(renamed|length, "file") }} renamed{% elif reading %}{{ reading.show.name }}{% elif folder %}{{ folder.name }}{% else %}Fix names{% endif %}{% endmacro %}
 {% block title %}{{ title() }}{% endblock %}
+{% block tab %}{% if fixes.running %}{{ tab("Renaming", progress) if progress[1] > 1 else "Renaming · MediaSleuthID" }}{% elif reading and not (interrupted or half or waiting or renamed) and (wrong or unsure) %}{{ wrong|length + unsure|length }} to check · MediaSleuthID: {{ reading.show.name }}{% else %}{{ super() }}{% endif %}{% endblock %}
 {% macro post(to, label, cls="") %}<form method="post" action="{{ to }}"><button class="btn {{ cls }}">{{ label }}</button></form>{% endmacro %}
 {% macro tag(name, cls="tg") %}{% set before, main, end = parts(name) %}<span class="{{ cls }}">{% if before %}<span>{{ before }}</span>{% endif %}<b>{{ kit.name(main) }}</b><span>{{ end }}</span></span>{% endmacro %}
 
