@@ -76,23 +76,20 @@ class Whole:
     Movies have no such parts: each one is worked out on its own."""
 
     groups: tuple[tuple[VideoFile, ...], ...]  # the files of each show, or of all movies
-    movies: tuple[bool, ...]  # which of these are movies
+    movies: tuple[bool, ...]
     listens: bool = True
     place: int = -1  # the group it is busy with. -1 while it reads the subtitles of all
     part: str = "subtitles"
-    todo: tuple[VideoFile, ...] = ()  # the files of this part
+    todo: tuple[VideoFile, ...] = ()
     done: int = 0
     counts: Mapping[str, int] = field(default_factory=dict)  # how many files each part so far had, for this group
-    # for the bar
-    weights: Mapping[str, float] = field(default_factory=lambda: GUESS)  # how long each kind of reading takes
+    weights: Mapping[str, float] = field(default_factory=lambda: GUESS)
     at_bar: float = BEGINS
     reads: bool = False  # whether there was anything to read when it began
     unread: int = 0  # how many files had no subtitles read when it began
     needs: tuple[Mapping[str, float], ...] = ()  # for each group, the most readings that can still follow, by kind
     steps: Mapping[str, float] = field(default_factory=dict)  # how far one reading of each kind moves the bar
     limits: Mapping[str, float] = field(default_factory=dict)  # the furthest it may ever move it
-
-    # --- what the runner tells
 
     def start(self, saved: Mapping[str, FileClues | None]) -> "Whole":
         """`saved` has what is known already of each file, and None for a file that must be read."""
@@ -149,18 +146,15 @@ class Whole:
             return found
         return found._planned({part: len(files)}, {"spoken": self.needs[self.place].get("spoken", 0)} if part == "screen" else {})
 
-    def at(self, done: int) -> "Whole":
-        """It is busy with this file of the part. In the first part, `read` moves the bar instead."""
+    def reached(self, done: int) -> "Whole":
+        """In the first part, `count_read` moves the bar instead."""
         found = replace(self, done=done)
         for _ in range(done - self.done if self.place >= 0 else 0):
-            found = found.read(MOVIE if self._of_movies else self.part)
+            found = found.count_read(MOVIE if self._of_movies else self.part)
         return found
 
-    def read(self, kind: str) -> "Whole":
-        """One more file was read."""
+    def count_read(self, kind: str) -> "Whole":
         return replace(self, at_bar=min(self.at_bar + self.steps.get(kind, 0), ENDS))
-
-    # --- what the pages say
 
     @property
     def bar(self) -> tuple[int, int] | None:
@@ -169,8 +163,7 @@ class Whole:
         return (int(1000 * self.at_bar), 1000) if self.reads and many > 1 else None
 
     @property
-    def now(self) -> VideoFile | None:
-        """The file it is busy with."""
+    def current_file(self) -> VideoFile | None:
         return self.todo[self.done] if self.done < len(self.todo) else None
 
     @property
@@ -182,11 +175,11 @@ class Whole:
         """What it does, to go on after a name and a colon."""
         if self._of_movies:
             return "working out which movie it is"
-        return PARTS[self.part][3] if self.now or self.part == COMPARE else "looking at what it found"
+        return PARTS[self.part][3] if self.current_file or self.part == COMPARE else "looking at what it found"
 
     @property
     def tab(self) -> str:
-        return PARTS[self.part][2] if not self._of_movies and (self.now or self.part == COMPARE) else "Matching"
+        return PARTS[self.part][2] if not self._of_movies and (self.current_file or self.part == COMPARE) else "Matching"
 
     def group_of(self, names: Sequence[str]) -> int | None:
         """The show that has one of these files, by the names they have in Input."""
@@ -203,12 +196,12 @@ class Whole:
             if part == "subtitles":
                 finished = {file.key for file in self.todo[:self.done]}
                 done = len(files) if self.place >= 0 else sum(file.key in finished for file in files)
-                state = "done" if done == len(files) else "now" if self.now in files else "next"
+                state = "done" if done == len(files) else "now" if self.current_file in files else "next"
                 note = self._note(state, done, len(files), len(files)) if state != "next" else "Waiting its turn"
             elif here and self.counts.get(part) == 0 and part != COMPARE:
                 state, note = "skipped", "Not needed"
             elif here and part == self.part:
-                state = "now" if self.now or part == COMPARE else "done"
+                state = "now" if self.current_file or part == COMPARE else "done"
                 note = ("Now, all files together" if len(files) > 1 else "Now") if part == COMPARE else self._note(
                     state, self.done, len(self.todo), len(files))
             elif here and part in self.counts:
@@ -229,8 +222,6 @@ class Whole:
 
 @dataclass(frozen=True)
 class ShowRun:
-    """The show from Fix names that is being matched."""
-
     root: Path
     name: str
     files: tuple[VideoFile, ...]
@@ -242,7 +233,6 @@ class ShowRun:
                    {folder: number for number, found in show.seasons.items() for folder in found})
 
     def place(self, file: VideoFile) -> str:
-        """The season, to go before the name of the file."""
         number = self.seasons.get(file.path.parent)
         return "" if number is None else f"Season {number}: "
 

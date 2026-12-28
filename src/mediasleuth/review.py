@@ -29,15 +29,13 @@ _TAG = re.compile(r"<[^<>]*>|\{[^{}]*\}")
 
 @dataclass(frozen=True)
 class Item:
-    """One file on the review list."""
-
     row: ReviewRow
     kind: str
     ticked: bool
     default: bool  # whether it would be ticked if the user hadn't said
     can_tick: bool
     choice: str
-    why: str  # in a sentence
+    why: str
     notes: tuple[str, ...]  # why it isn't selected
     guesses: tuple[Title, ...]  # the one or two best answers
     stopped: str = ""  # why it can't be approved until it is matched again
@@ -68,8 +66,6 @@ class Section:
 
 @dataclass(frozen=True)
 class Existing:
-    """A file that already has the name."""
-
     size: int
     mtime_ns: int
 
@@ -82,7 +78,7 @@ class Existing:
 class Planned:
     item: Item
     destination: Path | None
-    problem: str = ""  # why it can't move
+    problem: str = ""
     warning: str = ""
     existing: Existing | None = None  # it can move only by replacing this
 
@@ -336,7 +332,6 @@ def something_new(row: ReviewRow, choice: dict | None, clues: FileClues | None, 
 
 
 def dialogue_lines(srt: str, most: int = 40) -> list[str]:
-    """What is said near the start, without numbers and times."""
     lines = (_TAG.sub("", line).strip() for line in srt.splitlines() if not _CUE_LINE.match(line))
     return [line for line, _ in zip(filter(None, lines), range(most))]
 
@@ -387,7 +382,6 @@ def reason_of(result: MatchResult, clues: FileClues | None) -> str:
 
 
 def _agreeing(result: MatchResult, thing: str) -> list[str]:
-    """What each clue says that points to the match."""
     agree = {clue.kind: clue.detail for clue in result.clues if clue.code == result.episode.code}
     length = agree.pop("length", None)
     if not agree:

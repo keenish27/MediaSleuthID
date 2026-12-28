@@ -12,10 +12,10 @@
 {% endfor %}</pre></details>{% endif %}{% endmacro %}
 {# One card for the show whose names are checked: the file it is busy with, the steps, and each season. #}
 {% macro whole_show() %}<h2 class="vh">What is being matched</h2><ul class="jobs"><li class="job j-show busy runcard">
-<div class="poster"><img src="/batch/{{ batch.id }}/picture/{{ run.picture(whole.now if whole) }}.jpg" alt="" width="640" height="360">{{ glass() }}</div>
+<div class="poster"><img src="/batch/{{ batch.id }}/picture/{{ run.picture(whole.current_file if whole) }}.jpg" alt="" width="640" height="360">{{ glass() }}</div>
 <div class="tx"><h3 id="working">{{ kit.name(run.name) }}</h3><p class="say1">{{ count(run.files|length, "file") }}</p>
 <p class="stage">Matching now</p>
-<p class="nowf">{% if whole and whole.now %}{{ run.place(whole.now) }}{{ kit.name(whole.now.path.name) }}{% elif run.files|length > 1 %}All files together{% endif %}</p></div>
+<p class="nowf">{% if whole and whole.current_file %}{{ run.place(whole.current_file) }}{{ kit.name(whole.current_file.path.name) }}{% elif run.files|length > 1 %}All files together{% endif %}</p></div>
 {% if whole and whole.groups %}{{ parts(whole.parts(0)) }}{% endif %}</li></ul>{% endmacro %}
 {# The parts of a matching, always in the same places. Only the one that runs counts files. #}
 {% macro parts(found) %}<ol class="runparts" aria-label="What the app does with this show">{% for part in found %}<li class="{{ part.state }}"{% if part.state == "now" %} aria-current="step"{% endif %}><span class="dot">{% if part.state == "skipped" %}<span class="dash"></span>{% else %}{{ kit.icon("check" if part.state == "done" else part.icon) }}{% endif %}</span><b>{{ part.name }}</b><span class="says">{{ part.note }}</span></li>{% endfor %}</ol>{% endmacro %}

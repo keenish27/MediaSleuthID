@@ -85,7 +85,6 @@ class Kit:
                       ).format(cls, Markup(self._icons["icon"][name]))
 
     def sure(self, kind: str, word: str = "") -> Markup:
-        """How sure the app is: the mark and the word."""
         return Markup('<span class="sure s-{}">{}<span>{}</span></span>').format(
             _slug(kind), Markup(self._icons["sure"][kind]), word or kind)
 
@@ -103,7 +102,6 @@ class Kit:
             self.file(f"art/{name}-dark.svg", look), self.file(f"art/{name}.svg", look), width, height)
 
     def preview(self, look: Look) -> Markup:
-        """What a look is like, for the picker."""
         return self.art("band-a", 1100, 340, look)
 
     def name(self, text: object) -> Markup:

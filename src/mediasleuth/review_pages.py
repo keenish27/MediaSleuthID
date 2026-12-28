@@ -60,7 +60,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return [item for section in sections() for item in section.items if item.id in ids]
 
     def own_folder() -> bool:
-        """Whether each movie gets a folder of its own."""
         return store.is_on("movie_folders")
 
     def changes(section: Section) -> list[str]:
@@ -69,8 +68,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             return [folder for folder in section.group["folders"] if folder]
         folders = dict.fromkeys(item.row.file.folder for item in section.items)
         return list(dict.fromkeys(movie_mark(folder, store) or folder for folder in folders))
-
-    # --- the list
 
     def review_page(request: Request, open_id: int | None = None, error: str = "",
                     nothing_new: bool = False, status: int = 200, finished_problem: bool = False, q: str = "",
@@ -96,7 +93,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return sum(item.row.ticked is False and latest.get(item.id) == "undone" for item in listed)
 
     def file_page(request: Request, item: Item, error: str, nothing_new: bool, status: int, q: str, filled: dict):
-        """Everything about one file, and the question what it is."""
         movie, folder = is_movie(item.row), item.row.file.folder
         opened = (choosing.open_movie(store, make_tmdb(), item, store.approved_codes, q) | filled if movie else
                   choosing.open_item(store, make_tmdb(), item, store.approved_codes(item.row.group["tmdb_id"])) | filled)
@@ -151,8 +147,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
     def follow(batch: int | None) -> RedirectResponse:
         return RedirectResponse(f"/batch/{batch}?watching=1" if batch else "/moves", 303)
 
-    # --- choosing an episode or movie
-
     @app.post("/review/{id}/pick")
     async def pick(request: Request, id: int):
         await save_ticks(request)
@@ -197,7 +191,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
 
     @app.post("/review/rerun")
     async def rerun(request: Request, only: Annotated[int, Form()]):
-        """Match one file again."""
         await save_ticks(request)
         find_row(rows(), only)
         chosen = [item for item in items([only]) if not item.row.pick]
@@ -212,8 +205,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             return review_page(request, only, nothing_new=True)
         batch = runner.start(only={item.row.file.key for item in chosen})
         return follow(batch)
-
-    # --- approving
 
     def plan(ids: Sequence[int]) -> list[Planned]:
         """Raises MovesPaused when Finished can't be used."""
@@ -310,8 +301,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                     title_id(row), pick_of(row).codes,
                     old and Replace(old.size, old.mtime_ns, keep_at), "you" if row.pick else "match")
 
-    # --- moves
-
     @app.get("/moves")
     def show_moves(request: Request, busy: int = 0, stayed: str = ""):
         found = store.moves()
@@ -332,7 +321,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                     done=sum(move.status == "moved" for move in listed))
 
     def why_stayed(ids: Collection[int]) -> list[tuple[Item, str]]:
-        """Files that weren't moved with the others, and why."""
         try:
             return [(one.item, one.problem or "Its name is already taken." if one.problem or one.existing else
                      "It wasn’t moved with the others.") for one in plan(list(ids))]

@@ -40,8 +40,6 @@ Sent = Annotated[FormData, Depends(_read_form)]
 
 @dataclass(frozen=True)
 class Reading:
-    """A show's folder as it is now, with what is known about its videos."""
-
     show: ShowFolder
     found: list[Change]
     left_alone: list[Path]
@@ -108,8 +106,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return Reading(show, changes([as_item(row, {}, True) for row in rows], show),
                        [path for path in show.left_alone if name_key(path) not in busy])
 
-    # --- the list
-
     def fix_page(request: Request, open_id: int | None = None, error: str = "", status: int = 200,
                  busy: int = 0, renamed: int = 0, reopened: int = 0, at: str = ""):
         """`renamed` shows the result of the last approval, once."""
@@ -151,7 +147,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                     leftovers=[path for path in reading.left_alone if path.name.endswith(TEMP)], **values)
 
     def limit_notice(reading: Reading) -> str:
-        """Why some files still need subtitles."""
         latest = store.latest_batch_id() or 0
         for saved in store.results(latest):
             group = saved["group"]
@@ -171,8 +166,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
     @app.get("/fix")
     def show_fix(request: Request, open: int | None = None, busy: int = 0, renamed: int = 0, reopened: int = 0):
         return fix_page(request, open, busy=busy, renamed=renamed, reopened=reopened)
-
-    # --- matching
 
     @app.post("/fix/match")
     def match(request: Request, form: Sent):
@@ -224,8 +217,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                 store.set_pick(row.id, None)
         return RedirectResponse("/fix", 303)
 
-    # --- choosing an episode
-
     def with_ticks(form: FormData) -> tuple[Reading, list[int], list[int]]:
         """The folder after saving the form's ticks, the ticked files, and those with a newer match."""
         reading = read()
@@ -271,8 +262,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         folder = root()
         return choosing.frame(pictures, find_row([row for row in store.review_rows()
                                                   if folder and folder in row.file.path.parents], id), number)
-
-    # --- checking and approving
 
     def plans_for(reading: Reading, ids: Collection[int]) -> list[Planned]:
         """Raises MovesPaused if the list of protected folders can't be read."""
@@ -350,8 +339,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         except (OSError, ValueError):
             raise MovesPaused("The app can't save files in this folder, so nothing was renamed") from None
 
-    # --- unfinished work
-
     @app.post("/fix/continue")
     def carry_on():
         return after(fixes.start(), renamed=True)
@@ -374,7 +361,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
 
 
 def _place(file: NameFix) -> str:
-    """Where a file of a half-done set is, in words."""
     if file.place is None:
         return "Can't be found"
     return ("Has its new name" if file.place == file.new else "Has its old name"
@@ -382,7 +368,6 @@ def _place(file: NameFix) -> str:
 
 
 def _progress(sets: Sequence[FixSet], latest: int) -> tuple[int, int]:
-    """Videos renamed so far, and in all, of the latest approval."""
     videos = [file for one in sets if one.approval == latest and one.status != "cancelled"
               for file in one.files if file.video]
     return sum(file.place == file.new for file in videos), len(videos)

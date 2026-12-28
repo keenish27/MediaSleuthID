@@ -41,7 +41,6 @@ def timed(store: Store, kind: str, read: Callable[[Path], object]) -> Callable[[
 
 
 def weights(store: Store) -> Mapping[str, float]:
-    """How much each kind of reading counts for."""
     slower = {kind: max(statistics.median(found), 0.001) / GUESS[kind]
               for kind, found in measured(store).items() if len(found) >= _ENOUGH}
     machine = slower.get("screen") or slower.get("spoken")

@@ -32,8 +32,6 @@ class Action:
 
 @dataclass(frozen=True)
 class Opening:
-    """The header says what there is. The strip under it says what is happening, and holds the buttons."""
-
     title: str
     text: str
     scene: str  # one of the band- drawings
@@ -70,10 +68,10 @@ class Ask:
 class State:
     input_dir: str
     has_tmdb: bool
-    batch: int | None = None  # the latest matching
+    batch: int | None = None
     last: str = ""  # how it ended: done, interrupted or failed
     matching: tuple[int, int] | None = None
-    doing: str = ""  # what the matching is busy with
+    doing: str = ""
     moving: tuple[int, int] | None = None
     renaming: bool = False
     away: bool = False
@@ -86,7 +84,7 @@ class State:
     waiting: int = 0  # for subtitles
     new: int = 0
     asks: tuple[Ask, ...] = ()
-    problem: str = ""  # why TMDB couldn't be asked
+    problem: str = ""
     resets: str = ""  # when files can be matched again, if the limit stopped them
     keys: str = ""  # what is missing for OpenSubtitles
     speech: str = ""
@@ -303,8 +301,6 @@ def _notes(s: State) -> list[Line]:
 
 @dataclass(frozen=True)
 class Shown:
-    """A file in a card's list."""
-
     name: str
     path: str  # inside Input
     size: str
@@ -365,8 +361,6 @@ SLOW = "This can take a few minutes."
 
 @dataclass(frozen=True)
 class Matching:
-    """The matching that runs now."""
-
     batch: int
     doing: str
     only: Collection[str] | None = None  # the keys of its files, if not all
@@ -545,8 +539,8 @@ def length_text(seconds: float | None) -> str:
 
 @dataclass(frozen=True)
 class Solved:
-    title: str  # what was done
-    text: str  # with what
+    title: str
+    text: str
     when: str
     picture: str
 
@@ -598,7 +592,6 @@ def contents(moves: Sequence[Move]) -> str:
 
 
 def renamed(sets: Sequence[FixSet]) -> str:
-    """The same for files whose names were fixed."""
     videos = [(one.show, file) for one in sets for file in one.files if file.video]
     known = [(show, file.codes[0]) for show, file in videos if file.codes]
     others = len(videos) - len(known)

@@ -101,8 +101,8 @@ def test_later_parts_that_are_not_needed_do_not_move_the_bar(world):  # noqa: F8
     files = tuple(VideoFile(Path(f"/{n}.mkv"), "", 1, n) for n in range(4))
     whole = Whole((files,), (False,)).start({f.key: None for f in files})
     for number in range(4):
-        whole = whole.at(number).read("subtitles")
-    whole = whole.at(4).know({f.key: FileClues(1.0, "talk", None) for f in files}).enter(0)
+        whole = whole.reached(number).count_read("subtitles")
+    whole = whole.reached(4).know({f.key: FileClues(1.0, "talk", None) for f in files}).enter(0)
     before = whole.at_bar
     whole = whole.begin("screen").begin("spoken").begin(COMPARE)
     assert whole.at_bar == before and notes(whole)[1:3] == ["Not needed", "Not needed"]
@@ -199,7 +199,7 @@ def test_one_file_has_no_bar_and_no_count(world):  # noqa: F811
 def test_the_bar_can_take_more_readings_than_expected():
     whole = Whole((files_of(2),), (False,)).start(dict.fromkeys(f"/{n}.mkv" for n in range(2)))
     for kind in ("subtitles", "screen", "spoken") * 30:
-        after = whole.read(kind)
+        after = whole.count_read(kind)
         assert whole.at_bar <= after.at_bar <= 0.95
         whole = after
 
@@ -228,10 +228,10 @@ def play(weights, *groups):
     for files, (_, silent, *_) in zip(sets, groups):
         for number, file in enumerate(files):
             spent += weights["subtitles"]
-            whole = whole.read("subtitles")
+            whole = whole.count_read("subtitles")
             seen.append((spent, whole))
             clues[file.key] = FileClues(1.0, "" if number < silent else "talk", None)
-    whole = whole.at(start).know(clues)
+    whole = whole.reached(start).know(clues)
     for place, (files, (_, _, screen, spoken)) in enumerate(zip(sets, groups)):
         whole = whole.enter(place)
         seen.append((spent, whole))
@@ -240,7 +240,7 @@ def play(weights, *groups):
             seen.append((spent, whole))
             for done in range(1, len(todo) + 1):
                 spent += weights[part]
-                whole = whole.at(done)
+                whole = whole.reached(done)
                 seen.append((spent, whole))
         whole = whole.begin(COMPARE)
         seen.append((spent, whole))
@@ -294,14 +294,14 @@ def test_a_show_from_fix_names(world):  # noqa: F811
     assert list(dict.fromkeys(whole.tab for whole in seen if whole.tab != "Matching")) == [
         "Subtitles", "Text on screen", "Listening", "Comparing"]
     run = ShowRun.of(read_show(root))
-    at = next(whole.now for whole in seen if whole.now and whole.now.path.name == "c.mkv")
+    at = next(whole.current_file for whole in seen if whole.current_file and whole.current_file.path.name == "c.mkv")
     assert run.place(at) == "Season 4: " and run.files[run.picture(at)] == at and run.picture(None) == 0
 
 
 def test_every_file_of_a_part_is_named_in_turn(world):  # noqa: F811
     add(world, S4, None, None, None)
     seen = watch(world)
-    names = [whole.now.path.name for whole in seen if whole.part == "spoken" and whole.now]
+    names = [whole.current_file.path.name for whole in seen if whole.part == "spoken" and whole.current_file]
     assert list(dict.fromkeys(names)) == ["1.mkv", "2.mkv", "3.mkv"]
 
 
@@ -309,9 +309,9 @@ def test_when_much_less_is_needed_than_expected_the_bar_still_does_not_jump():
     files = tuple(VideoFile(Path(f"/{n}.mkv"), "", 1, n) for n in range(20))
     seen = [Whole((files,), (False,)).start({file.key: None for file in files})]
     for number in range(20):
-        seen.append(seen[-1].at(number).read("subtitles"))
+        seen.append(seen[-1].reached(number).count_read("subtitles"))
     seen.append(seen[-1].know({file.key: FileClues(1.0, "talk", None) for file in files}).enter(0))
     seen.append(seen[-1].begin("screen", files[:1]))  # one file would fill all that is left of the bar
-    seen.append(seen[-1].at(1).begin("spoken").begin(COMPARE))
+    seen.append(seen[-1].reached(1).begin("spoken").begin(COMPARE))
     check(seen)
     assert seen[-1].at_bar > seen[-3].at_bar

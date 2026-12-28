@@ -30,7 +30,6 @@ Found = dict[int, tuple[Path, int, Path]]
 
 
 class Renamer(Background):
-
     def __init__(self, store: Store, data_dir: Path, busy: threading.Lock,
                  rename: Callable[..., None] = mover.rename):
         super().__init__(busy)
@@ -38,18 +37,14 @@ class Renamer(Background):
         self._data_dir = data_dir
         self._rename = rename
 
-    # --- what the page can ask for
-
     def start(self) -> bool:
         """Look at interrupted sets again, then rename every waiting one."""
         return self._work(self._run_waiting)
 
     def finish(self, set_id: int) -> bool:
-        """Give the files of a half-done set their new names."""
         return self._work(lambda: self._resume(set_id, new=True))
 
     def put_back(self, set_id: int) -> bool:
-        """Give the files of a half-done set their old names."""
         return self._work(lambda: self._resume(set_id, new=False))
 
     def undo(self, set_ids: Sequence[int]) -> bool:
@@ -61,7 +56,7 @@ class Renamer(Background):
         found: Found = {}
         try:
             self._reach(one)
-            found = self._look(one)
+            found = self._current_names(one)
             if len(found) < len(one.files) or any(found[file.id][0] != file.old for file in one.files):
                 self._check(one, found, new=False)
         except MoveRefused as refused:
@@ -110,13 +105,11 @@ class Renamer(Background):
         for one in self._store.fix_sets("working"):
             try:
                 self._reach(one)
-                found = self._look(one)
+                found = self._current_names(one)
                 self._clear_reserved(one, found)
             except (MovesPaused, OSError):
                 continue  # its drive is away; tried again when the user asks
             self._conclude(one, found, INTERRUPTED)
-
-    # --- running
 
     def _work(self, work: Callable[[], None]) -> bool:
         def run() -> None:
@@ -141,7 +134,7 @@ class Renamer(Background):
         """Rename a whole set, or leave it as it was."""
         self._reach(one)
         before = one.status  # "waiting", or "done" for an undo
-        found = self._look(one)
+        found = self._current_names(one)
         if len(found) == len(one.files) and all(
                 found[file.id][0] == _goal(file, new) for file in one.files):
             self._conclude(one, found)  # the user did it by hand
@@ -153,13 +146,13 @@ class Renamer(Background):
             return
         try:
             self._store.update_fix(one.id, "working")
-            self._go(one, found, new)
+            self._take_steps(one, found, new)
         except MoveRefused as refused:
             self._return(one, new, before, str(refused))
         except (MovesPaused, OSError) as problem:
             self._stopped(one, before, problem)
         else:
-            self._conclude(one, self._look(one))
+            self._conclude(one, self._current_names(one))
 
     def _refused(self, one: FixSet, found: Found, reason: str) -> None:
         """Nothing was renamed, and nothing is: the user may have changed names by hand."""
@@ -175,12 +168,12 @@ class Renamer(Background):
     def _return(self, one: FixSet, new: bool, before: str, reason: str) -> None:
         """One file can't be renamed, so those already done get their names back."""
         try:
-            self._go(one, self._look(one), not new)
+            self._take_steps(one, self._current_names(one), not new)
         except MoveRefused:
             pass  # still half done, and the page says why
         except (MovesPaused, OSError) as problem:
             self._stopped(one, before, problem)
-        self._conclude(one, self._look(one), reason, undoing=before == "done")
+        self._conclude(one, self._current_names(one), reason, undoing=before == "done")
 
     def _resume(self, set_id: int, new: bool) -> None:
         for one in [one for one in self._store.fix_sets("half") if one.id == set_id]:
@@ -188,18 +181,18 @@ class Renamer(Background):
             reason = ""
             self._store.update_fix(one.id, "working")
             try:
-                self._go(one, self._look(one), new)
+                self._take_steps(one, self._current_names(one), new)
             except MoveRefused as refused:
                 reason = str(refused)
             except (MovesPaused, OSError) as problem:
                 self._stopped(one, "half", problem)
-            self._conclude(one, self._look(one), reason)
+            self._conclude(one, self._current_names(one), reason)
 
     def _stopped(self, one: FixSet, before: str, problem: Exception) -> None:
         """The drive went away or is full, so nothing more is tried. Always raises."""
         pause = problem if isinstance(problem, MovesPaused) else MovesPaused(mover.LOST)
         self._reach(one)  # if it's away, the set stays "working" and is settled later
-        found = self._look(one)
+        found = self._current_names(one)
         if before != "half" and len(found) == len(one.files) and all(
                 found[file.id][0] == (file.new if before == "done" else file.old) for file in one.files):
             self._store.update_fix(one.id, before)
@@ -207,8 +200,8 @@ class Renamer(Background):
             self._conclude(one, found, str(pause))
         raise pause from None
 
-    def _go(self, one: FixSet, found: Found, new: bool) -> None:
-        """Take every step from where the files are. Files that can't be found are left out."""
+    def _take_steps(self, one: FixSet, found: Found, new: bool) -> None:
+        """Files that can't be found are left out."""
         files = {file.id: file for file in one.files if file.id in found}
         steps = order({id: found[id][0] for id in files}, {id: _goal(files[id], new) for id in files},
                       {id: files[id].temp for id in files})
@@ -220,13 +213,11 @@ class Renamer(Background):
                 self._rename(step.start, step.end, file.size, found[step.id][1], protected)
             except (MoveRefused, MovesPaused) as problem:
                 self._reach(one)
-                if self._look(one).get(step.id, (None,))[0] != step.end:
+                if self._current_names(one).get(step.id, (None,))[0] != step.end:
                     if isinstance(problem, MoveRefused):
                         raise MoveRefused(f"{file.old.name}: {problem}") from None
                     raise
             self._store.set_places({step.id: step.end})
-
-    # --- looking
 
     def _reach(self, one: FixSet) -> None:
         try:
@@ -234,7 +225,7 @@ class Renamer(Background):
         except MovesPaused:
             raise MovesPaused(AWAY) from None
 
-    def _look(self, one: FixSet) -> Found:
+    def _current_names(self, one: FixSet) -> Found:
         """Which of its three names each file has now, by its size and time.
 
         Folders are listed, because a disk that ignores capitals finds a file under a name

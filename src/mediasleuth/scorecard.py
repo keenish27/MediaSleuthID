@@ -62,8 +62,6 @@ def score(results: list[MatchResult], key: dict[str, str]) -> dict[str, int]:
     return counts
 
 
-# --- the answer key
-
 def make_key(store: Store, tmdb: Tmdb, key_path: Path, folder: str) -> None:
     """Add this folder's files to the key; settle those whose name and credits agree."""
     group, input_dir = _group(store, tmdb, folder)
@@ -94,8 +92,6 @@ def _read_key(path: Path) -> dict[str, dict[str, str]]:
     with path.open(newline="", encoding="utf-8") as file:
         return {row["file"]: row for row in csv.DictReader(file)}
 
-
-# --- reading and scoring
 
 def read(store: Store, tmdb: Tmdb, key_path: Path, folder: str,
          read_clues: Callable = read_clues, read_screen: Callable = read_screen,

@@ -28,7 +28,7 @@ def running(site):  # noqa: F811
     runner.show = ShowRun.of(read_show(root))
     files = site.files = runner.show.files
     site.whole = Whole((files,), (False,)).start({file.key: None for file in files})
-    site.read = site.whole.at(3).know({file.key: FileClues(1.0, "", None) for file in files}).enter(0)
+    site.read = site.whole.reached(3).know({file.key: FileClues(1.0, "", None) for file in files}).enter(0)
     site.batch = f"/batch/{batch}?watching=1&names=1"
 
     def show(whole):
@@ -44,7 +44,7 @@ def title(page):
 
 
 def test_the_page_shows_the_show_and_its_parts(running):
-    page = running.show(running.read.begin("screen", running.files[1:]).at(1))
+    page = running.show(running.read.begin("screen", running.files[1:]).reached(1))
     said = words(page.replace("<", " <"))
     assert "Night Show : reading the text on screen" in said
     assert "3 files Matching now Season 2: c.mkv" in said
@@ -64,13 +64,13 @@ def test_no_match_is_called_right_or_wrong_before_the_end(running):
 
 
 def test_the_picture_is_of_the_file_it_is_busy_with(running):
-    source = re.search(r'src="(/batch/\d+/picture/2\.jpg)"', running.show(running.whole.at(2)))[1]
+    source = re.search(r'src="(/batch/\d+/picture/2\.jpg)"', running.show(running.whole.reached(2)))[1]
     assert running.get(source).headers["content-type"].startswith("image/")
     assert running.get(source.replace("/2.jpg", "/3.jpg")).status_code == 404
 
 
 def test_home_leads_to_the_show_and_says_what_is_done(running):
-    running.show(running.whole.at(1))
+    running.show(running.whole.reached(1))
     page = running.get("/").text
     assert "Matching Night Show" in words(page) and "Night Show: reading subtitles" in words(page)
     assert re.search(r'href="/batch/\d+\?watching=1&amp;names=1"', page) and "#working" not in page
@@ -78,7 +78,7 @@ def test_home_leads_to_the_show_and_says_what_is_done(running):
 
 
 def test_loading_again_or_without_auto_refresh_shows_the_same_bar(running):
-    running.show(running.whole.at(1).read("subtitles"))
+    running.show(running.whole.reached(1).count_read("subtitles"))
     bars = {re.search(r"<progress [^>]*>", running.get(path).text)[0]
             for path in (running.batch, running.batch, running.batch + "&still=1", "/", "/?still=1")}
     assert len(bars) == 1

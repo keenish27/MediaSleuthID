@@ -31,7 +31,6 @@ UNSETTLED = "unsettled"  # a waiting move whose drive went away part-way
 
 
 class Moves(Background):
-
     def __init__(self, store: Store, data_dir: Path, busy: threading.Lock,
                  move: Callable[..., None] = mover.move):
         super().__init__(busy)

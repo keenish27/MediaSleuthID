@@ -141,7 +141,7 @@ def read_screen(path: str, intel: bool) -> tuple[list[tuple[str, float]], str]:
                "-vf", f"fps=1/{FRAME_EVERY_S},scale={width}:{height}",
                "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
     lines, last, number = [], None, 0
-    credited: dict[str, float] = {}  # when each of the two credits was first shown
+    credited: dict[str, float] = {}
     looked, reading, began = 0, 0.0, time.monotonic()
     with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as video:

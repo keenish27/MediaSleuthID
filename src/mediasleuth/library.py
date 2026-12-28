@@ -48,7 +48,6 @@ def season_number(folder_name: str) -> int | None:
 
 
 def season_folder(show: ShowFolder, season: int, now: Path) -> Path:
-    """The folder for a season's files, given where the file is now."""
     usual = f"Season {season:02d}"
     folders = show.seasons.get(season, ())
     if now.parent in folders:
@@ -65,8 +64,6 @@ def guess_show(name: str, tmdb: "Tmdb") -> dict | None:
         found = [show for show in found if show["year"] == year[1]] or found
     return found[0] if found else None
 
-
-# --- subtitle files
 
 def subtitle_ending(video: Path, name: str) -> str | None:
     """What follows the video's name, such as ".en.srt". None if it isn't named after the video."""
@@ -92,8 +89,6 @@ def _owners(name: str, names: Sequence[str]) -> list[str]:
     longest = max((len(name_key(Path(Path(video).stem))) for video in fits), default=0)
     return [video for video in fits if len(name_key(Path(Path(video).stem))) == longest]
 
-
-# --- reading
 
 def read_show(root: Path) -> ShowFolder:
     """Raises InputUnavailable if the folder can't be read, and NotAShow if it isn't a show's."""

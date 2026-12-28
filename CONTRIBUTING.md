@@ -23,6 +23,8 @@ Change store files in `umbrel/` first, then copy them to the store's repository.
 - **No plans, test diaries or conversation notes.** The README says what the app does; the code and tests say how.
 - **Never move, replace or rename a video without the user's approval.** Every move is checked, and can be undone.
 - Pages must work in all three looks, light and dark, on a phone, and in Firefox as well as Chromium.
+- **Few comments.** Clear names come first. A comment is only for what the code can't show: a reason, a safety rule, an
+  odd case, a unit, or what a function returns or raises when its name doesn't say. Never repeat the code.
 - Run all tests before a commit: `.venv/bin/pytest -q`.
 
 ## Releasing a version

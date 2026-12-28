@@ -43,7 +43,7 @@ class Group:
     seasons: tuple[int, ...]
     folders: tuple[str, ...]
     files: tuple[VideoFile, ...]
-    problem: str = ""  # why it isn't ready
+    problem: str = ""
     show: str = ""
     names_in: str = ""  # the show's folder, when its names are being checked
     kind: str = "tv"  # or "movie"
@@ -470,7 +470,7 @@ class Runner:
 
     def _progress(self, batch_id: int, done: int, total: int, label: str) -> None:
         if self.whole:
-            self.whole = self.whole.at(done)
+            self.whole = self.whole.reached(done)
         self._store.set_progress(batch_id, done, total, label)
 
     def _begin(self, part: str, files: Sequence[VideoFile] = ()) -> None:
@@ -500,7 +500,7 @@ class Runner:
                 self._store.save_clues(file, found)
                 log(f"{name}: {found.problem or 'read subtitles'} "
                     f"({time.monotonic() - started:.1f} seconds)")
-                self.whole = self.whole.read("subtitles")
+                self.whole = self.whole.count_read("subtitles")
             clues[file.key] = found
         self._progress(batch_id, len(files), len(files), "Comparing dialogue")
         self.whole = self.whole.know(clues)
@@ -628,7 +628,6 @@ class Runner:
 
 
 def _details(group: Group, missing: list[str], downloads: _Downloads) -> dict:
-    """What is saved about a group beside its results."""
     return {"title": group.title, "missing_references": missing,
             "resets_at": downloads.resets_at, "resets_utc": downloads.resets.at,
             "resets_about": downloads.resets.about, "stopped": downloads.stopped,

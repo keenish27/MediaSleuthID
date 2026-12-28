@@ -35,7 +35,6 @@ class Lengths:
         return found
 
     def one(self, file: VideoFile) -> float | None:
-        """This file's length, read now if it isn't known."""
         return self._saved(file) or self._read_one(file)
 
     def wait(self, seconds: float = 5.0) -> None:

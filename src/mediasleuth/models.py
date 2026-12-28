@@ -208,8 +208,6 @@ class Move:
 
 @dataclass(frozen=True)
 class NameFix:
-    """One file that gets a new name inside its show's folder."""
-
     id: int
     old: Path
     new: Path

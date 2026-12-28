@@ -74,10 +74,8 @@ def message(reset: Reset, now: float) -> Markup:
     return Markup(LIMIT_OVER) if reset.over(now) else Markup("{} {}").format(LIMIT_REACHED, when_again(reset, now))
 
 
-# --- the last known moment, for a match that is started too early: the service doesn't always say it again
-
 def learn(store: Store, exact: float | None, words: str | None) -> Reset:
-    """What is known now that the limit stopped the downloads. It is kept until it has passed, or downloads work again."""
+    """Kept until it has passed, because the service doesn't say it again to a match that is started too early."""
     now, saved = time.time(), json.loads(store.get_setting(_KNOWN) or "null")
     known = Reset(*saved) if saved and now < saved[0] <= now + LONGEST_S else Reset()
     left = seconds_in(words)

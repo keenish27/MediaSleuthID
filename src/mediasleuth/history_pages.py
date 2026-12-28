@@ -47,7 +47,7 @@ class Group:
     at: float
     moves: list[Move] = field(default_factory=list)
     sets: list[FixSet] = field(default_factory=list)
-    went_back: Collection[int] = ()  # the sets that were undone
+    went_back: Collection[int] = ()
     rows: list[dict] = field(default_factory=list)  # only for a group that is shown open
     more: int = 0  # files that aren't in `rows`
     whole: Group | None = None  # what this is a part of, if only some of its files were looked for
@@ -190,7 +190,6 @@ def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
                       fixes: Renamer, pictures: Pictures, lengths: Lengths) -> None:
 
     def outcome(undone: Sequence[int], names: Sequence[int]) -> tuple[str, str]:
-        """What came of the undo just asked for: what worked, and what didn't."""
         if moves.running or fixes.running:
             return "", ""
         back_in = [move.status == "undone" for move in store.moves() if move.id in undone]
@@ -244,7 +243,6 @@ def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
                     or pictures.has(file.source, file.size, file.mtime_ns))
 
     def _fill(group: Group, events: Sequence[dict], all_moves: Sequence[Move], room: int) -> None:
-        """Make the rows of a group that is shown open."""
         ids, field = (({move.id for move in group.moves}, "move_id") if group.moves
                       else ({one.id for one in group.sets}, "fix_id"))
         steps: dict[int, list[dict]] = {}

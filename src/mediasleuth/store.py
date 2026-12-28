@@ -185,7 +185,6 @@ class Store:
         self._write("INSERT OR REPLACE INTO settings VALUES (?, ?)", name, value)
 
     def is_on(self, name: str) -> bool:
-        """For the settings that are on or off."""
         value = self.get_setting(name)  # older versions saved "" for off
         return name in USUALLY_ON if value is None else value == "1"
 
@@ -208,7 +207,6 @@ class Store:
         return self._row("PRAGMA database_list")["file"]
 
     def account(self) -> tuple[str, str] | None:
-        """The username, and what the password is checked against."""
         row = self._row("SELECT username, password FROM account")
         return (row["username"], row["password"]) if row else None
 
@@ -395,7 +393,6 @@ class Store:
                      json.dumps(asdict(result)), pick, ticked, rejected))
 
     def review_rows(self) -> list[ReviewRow]:
-        """Every file that hasn't been moved, by folder and name."""
         return [_review_row(row) for row in self._rows(
             "SELECT * FROM review WHERE state = 'open' ORDER BY folder, path")]
 
@@ -423,7 +420,6 @@ class Store:
                         json.dumps(list(rejected)), row.id)
 
     def mark_moved(self, id: int) -> None:
-        """Take a file off the list."""
         self._write("UPDATE review SET state = 'moved' WHERE id = ?", id)
 
     def reopen(self, move: Move, size: int, mtime_ns: int) -> None:

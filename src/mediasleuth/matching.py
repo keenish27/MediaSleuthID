@@ -134,7 +134,7 @@ def length_clue(duration_s: float | None, episodes: list[Episode]) -> Clue | Non
 
 # --- solving
 
-Known = str | Reference  # known subtitles, with the name of their file when there is one
+Known = str | Reference
 References = Mapping[str, Known | Sequence[Known]]  # by episode code
 
 
@@ -192,7 +192,6 @@ class _Table:
                 self.add_reference(code, known)
 
     def _leads_over_other_seasons(self, regular: list[Episode]) -> dict[str, dict[str, float]]:
-        """How far each episode's summary leads the best one from an unchosen season."""
         if all(e.code in self.by_code for e in regular):
             return {}
         leads = {}
@@ -226,7 +225,6 @@ class _Table:
         return STRONG_DIALOGUE if self.files[key].dialogue else SPOKEN_STRONG_DIALOGUE
 
     def _ruled_out(self, key: str, code: str) -> bool:
-        """Whether this file's credits or title card say it is another episode."""
         allow = self.allow.get(key)
         return (allow is not None and code not in allow
                 or any(c.kind == "title" and c.alone and c.code != code
@@ -331,7 +329,6 @@ class _Table:
         return Clue("subtitles", code, detail, True)
 
     def points_to(self, key: str, code: str) -> bool:
-        """Whether the title card or summary names this episode, so it's worth another try."""
         summary = self._summary_clue(key)
         return (summary is not None and summary.code == code
                 or any(c.kind == "title" and c.code == code for c in self._fixed[key]))
@@ -610,7 +607,6 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
 
 
 def verdict(result: MatchResult) -> str:
-    """How sure the app is, and why, for the log."""
     if result.reason == WAITING and not result.strong:
         return "not settled. It needs subtitles to compare with, and they couldn't be downloaded."
     return f"{'strong' if result.strong else 'likely' if result.likely else 'unsure'}. {result.reason}"

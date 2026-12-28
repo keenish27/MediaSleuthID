@@ -27,7 +27,7 @@ class Server:
     key_file: Path | None = None  # what the saved keys are encrypted with
     model: Path | None = None  # the speech model, if it isn't in the data folder
     hosts: tuple[str, ...] = ()  # more names that the app may be opened at
-    name: str = ""  # what people call the server, such as Umbrel
+    name: str = ""
     folder: str = ""  # what the user called the folder at `videos`, if that can be found out
 
     @property

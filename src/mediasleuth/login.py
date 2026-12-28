@@ -57,7 +57,6 @@ def password_matches(password: str, saved: str) -> bool:
 
 
 def problems_with(username: str, password: str, again: str) -> dict[str, str]:
-    """What to say at each field."""
     problems, name = {}, username.strip()
     if not name:
         problems["username"] = "Enter a username."
@@ -136,7 +135,6 @@ class Login:
         return self._open(self._check(username, password))
 
     def user(self, token: str | None) -> str | None:
-        """The username, if this is a sign-in that still counts."""
         if not token:
             return None
         used_at, now = self._store.session(_fingerprint(token)), self._clock()

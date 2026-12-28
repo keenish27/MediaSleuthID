@@ -32,8 +32,6 @@ def parse_folder_name(name: str) -> FolderGuess:
     return FolderGuess(match["show"], int(season) if season else None, match["disc"])
 
 
-# --- movies
-
 _YEAR = r"(?P<year>(?:19|20)\d\d)"
 _YEAR_IN_BRACKETS = re.compile(rf"(?P<title>.*?)\s*[(\[]{_YEAR}[)\]]")
 _YEAR_AT_END = re.compile(rf"(?P<title>.+?)[\s-]+{_YEAR}")

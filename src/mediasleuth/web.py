@@ -278,7 +278,6 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             folder.mkdir(parents=server.production, exist_ok=True)
 
     def input_problem(folder: Path, finished: str | None) -> str:
-        """What is wrong with this folder for new videos, if anything."""
         try:
             os.listdir(folder)
         except OSError:
@@ -423,7 +422,6 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         return batch["status"] == "running" and batch["id"] == store.latest_batch_id()
 
     def show_run(batch: dict) -> ShowRun | None:
-        """How far the matching of a show's own folder is, if that is what runs now."""
         return runner.show if runs_now(batch) else None
 
     def whole_of(batch: dict) -> Whole | None:
@@ -444,7 +442,6 @@ def create_app(data_dir: Path, runner: Runner | None = None,
 
     @app.get("/input/picture")
     def input_picture(file: str):
-        """A picture from a video that isn't matched yet."""
         root = store.input_folder()
         try:
             path = (root / file).resolve()
@@ -798,7 +795,6 @@ def create_app(data_dir: Path, runner: Runner | None = None,
 
 
 def _entry(saved: dict, batch: dict) -> dict:
-    """One group's results, ready for the page."""
     rows = [_row(result) for result in saved["results"]]
     group = saved["group"]
     notice = explained(group.get("stopped") or "")

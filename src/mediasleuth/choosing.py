@@ -28,8 +28,6 @@ NO_PICTURE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><re
               'No picture available</text></svg>')
 
 
-# --- ticks
-
 def save_ticks(store: Store, form: FormData, items: Callable[[Collection[int]], Sequence[Item]]
                ) -> tuple[list[int], list[int]]:
     """Remember the form's ticks. Returns the ticked files, and those whose match is newer."""
@@ -46,8 +44,6 @@ def stale_or_none(stale: Sequence[int]) -> str:
     return ("The match for a selected file has changed. Look at it again." if stale
             else "Select at least one file first.")
 
-
-# --- one file
 
 class Unanswered(CannotName):
     """The question about the movie has no answer."""
@@ -68,7 +64,6 @@ def find_row(rows: Sequence[ReviewRow], id: int) -> ReviewRow:
 
 
 def reason(store: Store, item: Item) -> str:
-    """Why the app is as sure as it is, or what the user said."""
     if item.row.pick or item.row.result.episode and not item.guesses:
         return item.why
     return reason_of(item.row.result, store.get_clues(item.row.file))
@@ -157,8 +152,6 @@ def _choice(tmdb: Tmdb, row: ReviewRow, code: str, typed: str, with_next: bool) 
         found += after
     return Pick(tuple(found))
 
-
-# --- one movie
 
 def open_movie(store: Store, tmdb: Tmdb, item: Item, approved: Callable[[int], dict[str, Path]],
                q: str = "") -> dict:
@@ -290,8 +283,6 @@ def picture(found: bytes | None) -> Response:
         raise HTTPException(404, "There is no such picture.")
     return Response(found, media_type="image/jpeg", headers={"Cache-Control": KEEP_A_DAY})
 
-
-# --- the show and its seasons
 
 def show_choices(store: Store, tmdb: Tmdb, folder: str, guess: str, seasons: Collection[int | None],
                  q: str = "", show_id: int | None = None, error: str = "") -> dict:

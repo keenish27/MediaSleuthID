@@ -21,7 +21,7 @@ class Choice:
     field: str
     name: str
     about: str
-    first: tuple[str, str]  # what "1" is called, and what it does
+    first: tuple[str, str]
     second: tuple[str, str]
 
 

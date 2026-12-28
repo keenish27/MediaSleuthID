@@ -49,7 +49,6 @@ def judge(key: str, clues: FileClues, candidates: Sequence[Movie], references: R
 
 def next_download(clues: FileClues, candidates: Sequence[Movie], references: References,
                   unavailable: Collection[str]) -> Movie | None:
-    """The likeliest movie whose subtitles could settle this file."""
     if len(words(clues.text)) < FEWEST_WORDS:
         return None
     found = _gather(clues, candidates, references)
@@ -84,8 +83,6 @@ def settle_copies(results: Sequence[MatchResult]) -> list[MatchResult]:
         settled.append(result)
     return settled
 
-
-# --- clues
 
 def _gather(clues: FileClues, candidates: Sequence[Movie], references: References) -> _Evidence:
     lines = clues.screen or ()
@@ -194,8 +191,6 @@ def _subtitles(clues: FileClues, candidates: Sequence[Movie], references: Refere
         return Clue("subtitles", code, f"{detail}, but nothing else backs it up", False)
     return Clue("subtitles", code, detail, True)
 
-
-# --- the verdict
 
 def _verdict(clues: FileClues, candidates: Sequence[Movie], by_code: Mapping[str, Movie],
              found: _Evidence) -> tuple[str, str | None, str]:

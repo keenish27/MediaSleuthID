@@ -57,8 +57,6 @@ def order(now: dict[int, Path], goal: dict[int, Path], temp: dict[int, Path]) ->
     return steps
 
 
-# --- what needs a new name
-
 @dataclass(frozen=True)
 class Change:
     """A video, and the name it should have.
@@ -122,7 +120,6 @@ def _written(path: Path) -> str:
 
 
 def _codes_in(name: str) -> set[tuple[int, int]]:
-    """The episodes a file's present name claims."""
     return {(int(season), int(number)) for season, numbers in _CODES.findall(name)
             for number in re.findall(r"\d+", numbers)}
 
@@ -152,8 +149,6 @@ def _linked(found: Sequence[Change]) -> list[tuple[Change, ...]]:
     return [tuple(found[place] for place in places)
             for places in sorted(sorted(places) for _, _, places in sets)]
 
-
-# --- what may go ahead
 
 def plan(ticked: Collection[int], found: Sequence[Change], show: ShowFolder,
          protected: Sequence[Path], busy_names: Collection[str]) -> list[Planned]:

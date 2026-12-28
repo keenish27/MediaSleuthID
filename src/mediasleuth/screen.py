@@ -33,8 +33,6 @@ def _frames(lines: Iterable[ScreenLine]) -> list[list[str]]:
     return [[line.text for line in frame] for _, frame in groupby(lines, key=lambda x: x.at_s)]
 
 
-# --- titles
-
 def title_clue(lines: Sequence[ScreenLine], episodes: list[Episode], show: str) -> Clue | None:
     """The one episode whose full title is on screen, on one line or two."""
     shown = set()
@@ -67,8 +65,6 @@ def title_in_name(name: str, episode: Episode, episodes: list[Episode], show: st
                    for e in episodes if e.code != episode.code and title(e))
 
 
-# --- credits
-
 def _same_person(a: str, b: str) -> bool:
     if _similar(_plain(a), _plain(b)) >= NAME_SIMILARITY:
         return True
@@ -84,12 +80,10 @@ def _names_in(text: str, known: Iterable[str]) -> set[str]:
 
 
 def credits_begun(text: str) -> set[str]:
-    """Which of the two useful credits this line announces: the writer's, the director's, or both."""
     return {role for role, label in (("writer", _WRITER), ("director", _DIRECTOR)) if label.search(text)}
 
 
 def _read_credits(lines: Sequence[ScreenLine], episodes: list[Episode]) -> dict[str, set[str]]:
-    """The show's writers and directors named on screen under the right label."""
     known = {role: {c.name for e in episodes for c in e.credits if c.role == role}
              for role in ("writer", "director")}
     read: dict[str, set[str]] = {"writer": set(), "director": set()}
