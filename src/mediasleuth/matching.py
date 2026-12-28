@@ -13,7 +13,7 @@ from pathlib import PurePath
 
 from scipy.optimize import linear_sum_assignment
 
-from .models import Clue, Episode, FileClues, MatchResult, Reference
+from .models import Clue, Episode, FileClues, MatchResult, Reference, Title
 from .screen import credits_allow, credits_clue, credits_fit, title_clue, title_in_name
 
 STRONG_DIALOGUE = 0.35
@@ -452,7 +452,7 @@ class _Table:
                     losers = losers + [key for key in rivals if judged[key][1] == code]
                 for key in losers:
                     other = min(k for k in keys if k != key)
-                    judged[key] = ("unsure", code, f"Same episode as {self._other_name(other, key)}")
+                    judged[key] = ("unsure", code, f"Same episode as {other_name(other, key)}")
 
         taken = {code for verdict, code, _ in judged.values() if verdict == "strong"}
         guesses = self._guess([key for key, (verdict, code, _) in judged.items() if code is None],
@@ -499,19 +499,23 @@ class _Table:
 
     def _result(self, key: str, code: str | None, reason: str, verdict: str,
                 clues: list[Clue]) -> MatchResult:
-        scores = self.dialogue[key]
-        others = {c: score for c, score in scores.items() if c != code and score > 0}
-        runner_up = max(others, key=others.get, default=None)
-        return MatchResult(
-            key, self.by_code.get(code), verdict == "strong", scores.get(code, 0.0),
-            self.by_code.get(runner_up), others.get(runner_up, 0.0), reason, verdict == "likely",
-            tuple(clues), self.files[key].duration_s)
+        return result_of(key, verdict, code, reason, self.by_code, self.dialogue[key], clues, self.files[key].duration_s)
 
-    @staticmethod
-    def _other_name(other: str, key: str) -> str:
-        """Discs reuse names, so add the folder when the file names are equal."""
-        a, b = PurePath(other), PurePath(key)
-        return f"{a.parent.name}/{a.name}" if a.name == b.name else a.name
+
+def result_of(key: str, verdict: str, code: str | None, reason: str, by_code: Mapping[str, Title],
+              scores: Mapping[str, float], clues: Iterable[Clue], duration_s: float | None) -> MatchResult:
+    """`scores` is the dialogue in common with each title compared. The best of the others is the runner-up."""
+    others = {c: score for c, score in scores.items() if c != code and score > 0}
+    runner_up = max(others, key=others.get, default=None)
+    return MatchResult(key, by_code.get(code), verdict == "strong", scores.get(code, 0.0),
+                       by_code.get(runner_up), others.get(runner_up, 0.0), reason, verdict == "likely",
+                       tuple(clues), duration_s)
+
+
+def other_name(other: str, key: str) -> str:
+    """Folders often hold files of the same name, so add the folder when they are equal."""
+    a, b = PurePath(other), PurePath(key)
+    return f"{a.parent.name}/{a.name}" if a.name == b.name else a.name
 
 
 def solve(files: dict[str, FileClues], episodes: list[Episode],

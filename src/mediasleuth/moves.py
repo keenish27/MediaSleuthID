@@ -28,7 +28,6 @@ OLD_NAME_TAKEN = "A file with its old name is already in Input"
 NO_INPUT = ("Can't reach the Input folder, or it isn't the one this file came from. Check that its "
             "drive is connected")
 UNSETTLED = "unsettled"  # a waiting move whose drive went away part-way
-_ROUNDING_NS = 2 * 10**9  # some drives keep times only to 2 seconds
 
 
 class Moves(Background):
@@ -262,7 +261,7 @@ class Moves(Background):
 
     def _send_to_input(self, id: int) -> None:
         self._check_finished()
-        input_dir = Path(self._store.get_setting("input_dir") or self._data_dir / "Input")
+        input_dir = self._store.input_folder()
         if not input_dir.is_dir():
             raise MovesPaused(NO_INPUT)
         for move in [m for m in self.kept() if m.id == id]:
@@ -382,7 +381,7 @@ class Moves(Background):
             return False
         if exact:
             return (info.st_size, info.st_mtime_ns) == (move.size, move.placed_ns)
-        return info.st_size == move.size and abs(info.st_mtime_ns - move.mtime_ns) < _ROUNDING_NS
+        return info.st_size == move.size and abs(info.st_mtime_ns - move.mtime_ns) < mover.ROUNDING_NS
 
     def _stepper(self, move: Move) -> Callable[[str], None]:
         return lambda name: self._store.update_move(move.id, step=name)
@@ -401,12 +400,7 @@ def may_be_kept(move: Move) -> bool:
 
 def is_kept(move: Move) -> bool:
     """Whether the file set aside is still there, as it was when it was replaced."""
-    try:
-        info = os.lstat(move.replace.keep_at)
-    except OSError:
-        return False
-    return (stat.S_ISREG(info.st_mode)
-            and (info.st_size, info.st_mtime_ns) == (move.replace.size, move.replace.mtime_ns))
+    return bool(mover.unchanged(move.replace.keep_at, move.replace.size, move.replace.mtime_ns))
 
 
 def seen_kept(moves: Sequence[Move], wait: float) -> list[Move]:

@@ -589,3 +589,20 @@ def test_rejecting_a_movie_refuses_it(store):
     _, id = add_movie(store)
     store.reject([id])
     assert store.review_rows()[0].rejected == ("movie-603",)
+
+
+@pytest.mark.parametrize("name, usual", [("use_speech", True), ("movie_folders", True), ("confirm_likely", False),
+                                         ("continue_waiting", False)])
+def test_a_setting_is_on_or_off(store, name, usual):
+    assert store.is_on(name) is usual
+    for value, on in (("1", True), ("0", False), ("", False)):  # older versions saved "" for off
+        store.set_setting(name, value)
+        assert store.is_on(name) is on
+
+
+def test_without_a_choice_input_is_the_suggested_folder(tmp_path):
+    store = Store(tmp_path / "app.db", tmp_path / "shared" / "Input")
+    assert store.input_folder() == tmp_path / "shared" / "Input"
+    store.set_setting("input_dir", "/chosen")
+    assert store.input_folder() == Path("/chosen")
+    assert Store(tmp_path / "app.db").input_folder() == Path("/chosen")

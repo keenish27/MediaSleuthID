@@ -8,11 +8,10 @@ with one of those two.
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from pathlib import PurePath
 
 from .matching import (CLEAR_DIALOGUE, CLUE_LABELS, FEWEST_WORDS, SIMILAR_LENGTH, SPOKEN_STRONG_DIALOGUE,
                        SPOKEN_STRONG_MARGIN, STRONG_DIALOGUE, STRONG_MARGIN, TOO_LONG, dialogue_score, disagreement,
-                       words)
+                       other_name, result_of, words)
 from .models import Clue, FileClues, MatchResult, Movie, Reference, ScreenLine
 from .screen import _frames, _plain, credits_allow, credits_fit, title_clue, title_in_name
 
@@ -45,11 +44,7 @@ def judge(key: str, clues: FileClues, candidates: Sequence[Movie], references: R
     by_code = {movie.code: movie for movie in candidates}
     found = _gather(clues, candidates, references)
     verdict, code, reason = _verdict(clues, candidates, by_code, found)
-    others = {c: score for c, score in found.scores.items() if c != code and score > 0}
-    runner_up = max(others, key=others.get, default=None)
-    return MatchResult(key, by_code.get(code), verdict == "strong", found.scores.get(code, 0.0),
-                       by_code.get(runner_up), others.get(runner_up, 0.0), reason, verdict == "likely",
-                       found.clues, clues.duration_s)
+    return result_of(key, verdict, code, reason, by_code, found.scores, found.clues, clues.duration_s)
 
 
 def next_download(clues: FileClues, candidates: Sequence[Movie], references: References,
@@ -85,7 +80,7 @@ def settle_copies(results: Sequence[MatchResult]) -> list[MatchResult]:
         if (result.strong or result.likely) and rivals:
             other = min(rivals, key=lambda rival: (not rival.strong, rival.file_key))
             result = replace(result, strong=False, likely=False,
-                             reason=f"Same movie as {_other_name(other.file_key, result.file_key)}")
+                             reason=f"Same movie as {other_name(other.file_key, result.file_key)}")
         settled.append(result)
     return settled
 
@@ -245,9 +240,3 @@ def by_length(clues: FileClues, candidates: Sequence[Movie]) -> list[Movie]:
     fits = [movie for movie in candidates if minutes is None or movie.runtime_min is None
             or TOO_SHORT <= minutes / movie.runtime_min < TOO_LONG]
     return sorted(fits, key=lambda movie: movie.runtime_min is None or _off_by(clues, movie) > LENGTH_FITS_MIN)
-
-
-def _other_name(other: str, key: str) -> str:
-    """Folders often hold files of the same name, so add the folder when they are equal."""
-    a, b = PurePath(other), PurePath(key)
-    return f"{a.parent.name}/{a.name}" if a.name == b.name else a.name

@@ -9,7 +9,7 @@ from pathlib import Path, PurePath
 
 from .matching import CLUE_LABELS, NEEDS_SUBTITLES, NO_MATCH, NOTHING_COMPARED, ONLY_LEFT, TOO_CLOSE, WAITING
 from .models import FileClues, MatchResult, Move, Pick, ReviewRow, Show, Title
-from .mover import is_protected
+from .mover import is_protected, unchanged
 from .naming import CannotName, movie_path, name_key, tv_path
 from .scan import VIDEO_EXTENSIONS
 
@@ -116,12 +116,7 @@ def place_for(row: ReviewRow, show: Show | None, own_folder: bool) -> PurePath:
 
 def current(row: ReviewRow) -> bool | None:
     """Whether the file is still the one that was matched. None means it isn't there."""
-    try:
-        info = os.lstat(row.file.path)
-    except OSError:
-        return None
-    return stat.S_ISREG(info.st_mode) and (
-        info.st_size, info.st_mtime_ns) == (row.file.size, row.file.mtime_ns)
+    return unchanged(row.file.path, row.file.size, row.file.mtime_ns)
 
 
 def build(rows: Sequence[ReviewRow], approved: Callable[[int], dict[str, Path]],

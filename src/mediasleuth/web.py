@@ -34,7 +34,7 @@ from .login_pages import WITH_COPY, add_login_pages, set_cookie
 from .looks import LOOKS, STATIC, Kit, look_of
 from .matching import NEEDS_SUBTITLES
 from .models import FixSet, MatchResult, Move, ReviewRow, VideoFile
-from .mover import MovesPaused, check_marker, is_protected, read_protected, write_marker
+from .mover import MovesPaused, check_marker, is_protected, may_be_protected, read_protected, write_marker
 from .moves import Moves, seen_kept
 from .names import movie_guesses, parse_folder_name
 from .naming import name_key
@@ -121,7 +121,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     if not server.production:  # there, the folder that holds them can still be changed
         default_input.mkdir(exist_ok=True)
 
-    store = Store(data_dir / "app.db")
+    store = Store(data_dir / "app.db", default_input)
     keys = SavedKeys(store, server.key_file) if server.production else Keys()
     login = Login(store)
     pictures = Pictures(data_dir / "pictures")
@@ -336,10 +336,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
 
     def input_is_protected() -> bool:
         input_dir = store.get_setting("input_dir")
-        try:
-            return bool(input_dir) and is_protected(Path(input_dir), read_protected(data_dir))
-        except MovesPaused:
-            return True
+        return bool(input_dir) and may_be_protected(Path(input_dir), data_dir)
 
     def input_marker() -> str:
         return store.get_setting("input_marker") or ""
@@ -355,7 +352,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         return missing + [problem for problem in [opensubtitles_problem()] if problem]
 
     def uses_speech() -> bool:
-        return store.get_setting("use_speech") != "0"
+        return store.is_on("use_speech")
 
     def speech_notice() -> str:
         return NO_MODEL if uses_speech() and not has_model(model_folder) else ""
@@ -422,13 +419,16 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         now = [card.title for card in cards if len(cards) == 1 or card.busy]
         return now[0] if now else "", cards
 
+    def runs_now(batch: dict) -> bool:
+        return batch["status"] == "running" and batch["id"] == store.latest_batch_id()
+
     def show_run(batch: dict) -> ShowRun | None:
         """How far the matching of a show's own folder is, if that is what runs now."""
-        return runner.show if batch["status"] == "running" and batch["id"] == store.latest_batch_id() else None
+        return runner.show if runs_now(batch) else None
 
     def whole_of(batch: dict) -> Whole | None:
         """How far the running matching is. None in the moment before the app knows its files."""
-        return runner.whole if batch["status"] == "running" and batch["id"] == store.latest_batch_id() else None
+        return runner.whole if runs_now(batch) else None
 
     def movie_named(folder: str) -> str:
         """The movie on TMDB with exactly this folder's name, or empty."""
@@ -445,7 +445,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     @app.get("/input/picture")
     def input_picture(file: str):
         """A picture from a video that isn't matched yet."""
-        root = Path(store.get_setting("input_dir") or default_input)
+        root = store.input_folder()
         try:
             path = (root / file).resolve()
             if root.resolve() not in path.parents or path.suffix.lower() not in VIDEO_EXTENSIONS:
@@ -660,7 +660,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     def group_page(request: Request, folder: str, q: str = "", show_id: int | None = None,
                    error: str = ""):
         try:
-            found = scan_input(Path(store.get_setting("input_dir") or default_input), None, input_marker())
+            found = scan_input(store.input_folder(), None, input_marker())
         except InputUnavailable:
             raise HTTPException(404, "Can't reach the Input folder") from None
         files = [f for f in found if f.folder == folder]
@@ -689,7 +689,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
                    kind: Annotated[Literal["tv", "movie", "none", "alone", "ask"], Form()] = "tv"):
         if kind in ("alone", "ask"):
             try:
-                here = scan_input(Path(store.get_setting("input_dir") or default_input), None, input_marker()) if kind == "alone" else []
+                here = scan_input(store.input_folder(), None, input_marker()) if kind == "alone" else []
             except InputUnavailable:
                 raise HTTPException(404, "Can’t reach the Input folder") from None
             leave_alone(folder, {file.path.name for file in here if file.folder == folder}, store)
@@ -705,7 +705,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             raise HTTPException(400, "Choose a show first.")
         elif problem := save_show(store, make_tmdb(), folder, tmdb_id, show, seasons):
             return group_page(request, folder, show, tmdb_id, problem)
-        input_dir = Path(store.get_setting("input_dir") or default_input)
+        input_dir = store.input_folder()
         for row in store.review_rows():  # a choice can't be meant for another show, or for a movie and an episode
             if row.pick and input_dir in row.file.path.parents and (
                     is_movie(row) != (movie_mark(row.file.folder, store) is not None)
@@ -725,7 +725,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         chosen = None
         if folder is not None or file is not None or new:
             try:
-                found = not_alone(scan_input(Path(store.get_setting("input_dir") or ""), [], input_marker()), store)
+                found = not_alone(scan_input(store.input_folder(), [], input_marker()), store)
             except InputUnavailable:
                 found = []
             listed = {item.row.file.key for section in review_sections() for item in section.items
@@ -788,7 +788,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     add_setup_pages(app, page, store, keys, default_input, default_finished, allowed_folder, input_problem,
                     use_input, make_suggested, set_finished, enter_keys, make_tmdb, make_source)
     settings_page, save_keys = add_settings_pages(
-        app, page, store, keys, default_input, not server.production, input_is_protected, speech_notice, model_folder,
+        app, page, store, keys, not server.production, input_is_protected, speech_notice, model_folder,
         runner.set_timer, make_tmdb, make_source)
     review_sections = add_review_pages(app, page, store, data_dir, make_tmdb, runner, moves, pictures,
                                         speech_notice)

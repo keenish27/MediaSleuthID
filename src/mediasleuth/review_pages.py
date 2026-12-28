@@ -38,19 +38,16 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                      speech_notice: Callable[[], str]) -> Callable[[], list[Section]]:
     """Returns what lists the files on Review, for Home."""
 
-    def input_folder() -> Path:
-        return Path(store.get_setting("input_dir") or data_dir / "Input")
-
     def input_away() -> bool:
         try:
-            os.listdir(input_folder())
+            os.listdir(store.input_folder())
         except OSError:
             return True
         return False
 
     def rows() -> list[ReviewRow]:
         """Files of the current Input folder that aren't being moved."""
-        input_dir = input_folder()
+        input_dir = store.input_folder()
         moving = {move.review_id for move in store.moves(*OPEN_MOVES)}
         return [row for row in store.review_rows()
                 if row.id not in moving and input_dir in row.file.path.parents]
@@ -64,7 +61,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
 
     def own_folder() -> bool:
         """Whether each movie gets a folder of its own."""
-        return store.get_setting("movie_folders") != "0"
+        return store.is_on("movie_folders")
 
     def changes(section: Section) -> list[str]:
         """The folders whose pages say what the section's files are. "" is for loose files."""
@@ -207,7 +204,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         if not chosen:
             return review_page(request, only, "Your own choices are final. Undo your choice first to "
                                               "have the app match this file again.", status=409)
-        listens = store.get_setting("use_speech") != "0"
+        listens = store.is_on("use_speech")
         new = [item for item in chosen if something_new(
             item.row, store.get_choice(item.row.file.folder), store.get_clues(item.row.file), listens,
             movie_mark(item.row.file.folder, store) is not None)]
@@ -294,7 +291,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
     def mark_input() -> str:
         """Lets Undo tell that Input is the right folder. Written only when a file will leave it."""
         try:
-            return mover.write_marker(Path(store.get_setting("input_dir") or data_dir / "Input"))
+            return mover.write_marker(store.input_folder())
         except (OSError, ValueError):
             raise MovesPaused("The app can't save files in the Input folder, so nothing can move "
                               "out of it") from None

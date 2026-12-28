@@ -14,10 +14,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import mover
-from .fixes import ROUNDING_NS, order
+from .fixes import order
 from .jobs import Background
 from .models import FixSet, NameFix
-from .mover import MovesPaused, MoveRefused
+from .mover import ROUNDING_NS, MovesPaused, MoveRefused
 from .naming import name_key
 from .store import Store
 

@@ -29,7 +29,7 @@ def add_setup_pages(app: FastAPI, page: Callable, store: Store, keys: Keys, defa
 
     def folders_page(request: Request, input_dir: str = "", finished_dir: str = "", error: str = "",
                      status: int = 200):
-        input_dir = input_dir or store.get_setting("input_dir") or str(default_input)
+        input_dir = input_dir or str(store.input_folder())
         finished_dir = finished_dir or store.get_setting("finished_dir") or str(default_finished)
         made = {name: Path(folder) not in (default_input, default_finished) or Path(folder).is_dir()
                 for name, folder in (("input_made", input_dir), ("finished_made", finished_dir))}

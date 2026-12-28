@@ -23,18 +23,17 @@ class Choice:
     about: str
     first: tuple[str, str]  # what "1" is called, and what it does
     second: tuple[str, str]
-    usual: str = "0"
 
 
 CHOICES = {choice.slug: choice for choice in (
     Choice("movies", "movie_folders", "Movie filing", "How movies are put in the Finished folder. Movies in several "
            "parts, and extras, always get a folder. Files already in Finished stay where they are.",
            ("A folder for each movie", "Movies/Moth (1995)/Moth (1995).mkv"),
-           ("Straight in Movies", "Movies/Moth (1995).mkv"), "1"),
+           ("Straight in Movies", "Movies/Moth (1995).mkv")),
     Choice("listening", "use_speech", "Listen when there are no subtitles",
            "The app can listen to a file when its title and credits aren’t enough.",
            ("On", "Takes a few minutes a file. The sound never leaves the computer that runs the app."),
-           ("Off", "Files without subtitles are matched only by what is on screen, so more end up Unsure."), "1"),
+           ("Off", "Files without subtitles are matched only by what is on screen, so more end up Unsure.")),
     Choice("likely", "confirm_likely", "Use subtitles to confirm Likely matches",
            "Subtitles can turn a Likely match into a Strong one.",
            ("On", "Uses more of your daily downloads."),
@@ -48,22 +47,16 @@ LOGIN_SAVED = {"username": "Username changed.", "password": "Password changed. O
 SERVICES = {"tmdb": "TMDB", "opensubtitles": "OpenSubtitles"}
 
 
-def is_on(store: Store, choice: Choice) -> bool:
-    # an empty value was saved by older versions, and means off
-    value = store.get_setting(choice.field)
-    return (choice.usual if value is None else value) == "1"
-
-
-def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys, default_input: Path,
+def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
                        test_mode: bool, input_is_protected: Callable[[], bool], speech_notice: Callable[[], str],
                        model_folder: Path, set_timer: Callable[[], None],
                        make_tmdb: Callable, make_source: Callable) -> tuple[Callable, Callable]:
     """Returns what shows the list and what saves keys, for the forms that `web` answers."""
 
     def the_list(request: Request, checks=(), saved: str = "", error: str = ""):
-        return page(request, "settings.html", input_dir=store.get_setting("input_dir") or default_input,
+        return page(request, "settings.html", input_dir=store.input_folder(),
                     finished_dir=store.get_setting("finished_dir"), input_is_protected=input_is_protected(),
-                    keys_lost=keys.lost, choices=[(choice, (choice.first if is_on(store, choice) else choice.second)[0])
+                    keys_lost=keys.lost, choices=[(choice, (choice.first if store.is_on(choice.field) else choice.second)[0])
                              for choice in CHOICES.values()],
                     services=[(slug, name, bool(keys.get("tmdb_key" if slug == "tmdb" else "os_key")))
                               for slug, name in SERVICES.items()],
@@ -71,7 +64,7 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys, d
 
     def one_page(request: Request, name: str, checks=(), status: int = 200, **problems: str):
         return page(request, "setting.html", status, slug=name, choice=CHOICES.get(name), service=SERVICES.get(name),
-                    on=name in CHOICES and is_on(store, CHOICES[name]), checks=checks,
+                    on=name in CHOICES and store.is_on(CHOICES[name].field), checks=checks,
                     entered={key for key in NAMES if keys.get(key)},
                     os_login=keys.os_login, problems=problems,
                     speech_notice=speech_notice(), model_folder=model_folder)

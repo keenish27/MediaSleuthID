@@ -14,11 +14,10 @@ from pathlib import Path
 
 from .library import ShowFolder, season_folder, season_number, subtitle_ending
 from .models import Pick, VideoFile
-from .mover import is_protected
+from .mover import ROUNDING_NS, is_protected
 from .naming import LONGEST_NAME, TEMP, CannotName, library_path, name_key
 from .review import CHOICE, Item, pick_of
 
-ROUNDING_NS = 2 * 10**9  # some drives keep times only to 2 seconds
 _CODES = re.compile(r"(?<![a-z0-9])s(\d{1,2})((?:-?e\d{1,3})+)(?!\d)", re.IGNORECASE)
 
 

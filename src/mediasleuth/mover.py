@@ -32,6 +32,7 @@ IN_USE = "This file is in use. Close the app that has it open, then try again"
 OTHER_DRIVE = "Its new folder is on another drive, so it keeps its old name"
 NO_ROOM = "The drive has no free space left, not even to rename a file"
 FULL = "There isn't enough free space in the Finished folder"
+ROUNDING_NS = 2 * 10**9  # some drives keep times only to 2 seconds
 
 
 class MoveRefused(Exception):
@@ -100,6 +101,23 @@ def is_protected(path: Path, protected: Sequence[Path]) -> bool:
             if place == folder or _same_place(place, folder):
                 return True
     return False
+
+
+def may_be_protected(path: Path, data_dir: Path) -> bool:
+    """True as well if the list of protected folders can't be read."""
+    try:
+        return is_protected(path, read_protected(data_dir))
+    except MovesPaused:
+        return True
+
+
+def unchanged(path: Path, size: int, mtime_ns: int) -> bool | None:
+    """Whether this is still the file with this size and time. None means there is no file, or its drive is away."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return None
+    return stat.S_ISREG(info.st_mode) and (info.st_size, info.st_mtime_ns) == (size, mtime_ns)
 
 
 def _same_drive(a: Path, b: Path) -> bool:

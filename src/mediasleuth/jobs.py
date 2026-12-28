@@ -8,6 +8,12 @@ from pathlib import Path
 from .mover import MovesPaused
 
 
+def unexpected(error: Exception) -> str:
+    """What to say about a mistake in the app. The error's message could hold anything, so only its type and place."""
+    place = traceback.extract_tb(error.__traceback__)[-1]
+    return f"Something unexpected went wrong: {type(error).__name__} at {Path(place.filename).name}:{place.lineno}"
+
+
 class Background:
     """Holds `busy` while it works, so that a batch, moves and renames never overlap."""
 
@@ -32,10 +38,8 @@ class Background:
                 work()
             except MovesPaused as pause:
                 self.paused = str(pause)
-            except Exception as error:  # its message could hold anything, so give only the type
-                place = traceback.extract_tb(error.__traceback__)[-1]
-                self.paused = (f"Something unexpected went wrong: {type(error).__name__} "
-                               f"at {Path(place.filename).name}:{place.lineno}")
+            except Exception as error:
+                self.paused = unexpected(error)
             finally:
                 self.running = False
                 self._busy.release()

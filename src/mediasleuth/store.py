@@ -22,6 +22,7 @@ from .naming import name_key
 
 SETTINGS = {"input_dir", "input_marker", "confirm_likely", "use_speech", "finished_dir", "finished_marker",
             "continue_waiting", "names_dir", "movie_folders", "look", "install_id", "setup_at_folders", "reading_times", "limit_resets"}
+USUALLY_ON = {"use_speech", "movie_folders"}  # until the user says otherwise. Other choices are off
 OPEN_MOVES = ("waiting", "moving", "copied", "look", "undoing")  # as in the indexes below
 OPEN_FIXES = ("waiting", "working", "half")
 
@@ -90,8 +91,9 @@ class AlreadyMoving(Exception):
 class Store:
     """One connection behind a lock, so page and batch threads can share it."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, usual_input: Path | None = None):
         path = Path(path)
+        self._usual_input = usual_input or path.parent / "Input"
         # SQLite gives its side files the same permissions as the main one
         os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
         path.chmod(0o600)
@@ -170,6 +172,15 @@ class Store:
     def set_setting(self, name: str, value: str) -> None:
         self._check_setting(name)
         self._write("INSERT OR REPLACE INTO settings VALUES (?, ?)", name, value)
+
+    def is_on(self, name: str) -> bool:
+        """For the settings that are on or off."""
+        value = self.get_setting(name)  # older versions saved "" for off
+        return name in USUALLY_ON if value is None else value == "1"
+
+    def input_folder(self) -> Path:
+        """The Input folder, or the one the app suggests while none is chosen."""
+        return Path(self.get_setting("input_dir") or self._usual_input)
 
     # --- the keys, encrypted
 
@@ -440,9 +451,7 @@ class Store:
 
     def moves(self, *statuses: str) -> list[Move]:
         """In the order they were approved; all of them if no status is given."""
-        marks = ", ".join("?" * len(statuses))
-        where = f"WHERE status IN ({marks})" if statuses else ""
-        return [_move(row) for row in self._rows(f"SELECT * FROM moves {where} ORDER BY id", *statuses)]
+        return [_move(row) for row in self._rows(f"SELECT * FROM moves {_with_status(statuses)} ORDER BY id", *statuses)]
 
     def move(self, id: int) -> Move | None:
         row = self._row("SELECT * FROM moves WHERE id = ?", id)
@@ -493,10 +502,8 @@ class Store:
 
     def fix_sets(self, *statuses: str) -> list[FixSet]:
         """In the order they were approved; all of them if no status is given."""
-        marks = ", ".join("?" * len(statuses))
-        where = f"WHERE status IN ({marks})" if statuses else ""
         with self._lock:
-            sets = self._db.execute(f"SELECT * FROM fix_sets {where} ORDER BY id", statuses).fetchall()
+            sets = self._db.execute(f"SELECT * FROM fix_sets {_with_status(statuses)} ORDER BY id", statuses).fetchall()
             files: dict[int, list[NameFix]] = {row["id"]: [] for row in sets}
             for row in self._db.execute("SELECT * FROM fix_files ORDER BY id"):
                 if row["set_id"] in files:
@@ -567,6 +574,10 @@ class Store:
     def read_log(self, id: int) -> list[str]:
         return [row["line"] for row in
                 self._rows("SELECT line FROM logs WHERE batch_id = ? ORDER BY id", id)]
+
+
+def _with_status(statuses: Sequence[str]) -> str:
+    return f"WHERE status IN ({', '.join('?' * len(statuses))})" if statuses else ""
 
 
 def _code(result: MatchResult) -> str | None:

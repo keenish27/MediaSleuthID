@@ -4,11 +4,11 @@ import resource
 import sys
 import threading
 import time
-import traceback
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePath
 
+from .jobs import unexpected
 from .library import NotAShow, ShowFolder, guess_show, read_show
 from .limit import LIMIT_REACHED, Reset, forget, learn
 from .matching import (MAX_TRIES_PER_FILE, WAITING, StopDownloads, last_cue_seconds,
@@ -192,15 +192,10 @@ class _Downloads:
         key = no_others_key if another else none_key
         self.store.set_cached(key(tmdb_id, episode.code), {"none": True})
 
-    def without_others(self, tmdb_id: int, episodes: list[Episode]) -> set[str]:
-        """Episodes recently found to have no version that isn't saved already."""
-        return {e.code for e in episodes
-                if self.store.get_cached(no_others_key(tmdb_id, e.code), ASK_AGAIN_S)}
-
-    def unavailable(self, tmdb_id: int, episodes: list[Title]) -> set[str]:
-        """Episodes recently found to have no usable subtitles."""
-        return {e.code for e in episodes
-                if self.store.get_cached(none_key(tmdb_id, e.code), ASK_AGAIN_S)}
+    def unavailable(self, tmdb_id: int, episodes: Sequence[Title], another: bool = False) -> set[str]:
+        """Episodes recently found to have no usable subtitles, or with `another`, none that aren't saved already."""
+        key = no_others_key if another else none_key
+        return {e.code for e in episodes if self.store.get_cached(key(tmdb_id, e.code), ASK_AGAIN_S)}
 
     def fetch(self, tmdb_id: int, episode: Title, another: bool = False) -> Reference | None:
         """The episode's subtitles, or with `another`, a version that isn't saved yet."""
@@ -348,7 +343,7 @@ class Runner:
         """Run waiting files again once the limit resets, if the user chose that."""
         with self._lock:
             self._stop_timer()
-            if (self._resets_utc and self._store.get_setting("continue_waiting") == "1"
+            if (self._resets_utc and self._store.is_on("continue_waiting")
                     and self._waiting()):
                 self.continues_at = max(self._resets_utc + EXTRA_WAIT_S, time.time())
                 self._start_timer(self.continues_at - time.time())
@@ -381,7 +376,7 @@ class Runner:
             self.set_timer()
 
     def _waiting(self) -> set[str]:
-        input_dir = Path(self._store.get_setting("input_dir") or "/")
+        input_dir = self._store.input_folder()
         return {row.file.key for row in self._store.review_rows()
                 if not row.pick and row.result.reason == WAITING and input_dir in row.file.path.parents}
 
@@ -396,10 +391,8 @@ class Runner:
             self._store.log(batch_id, f"Can't reach the {which} folder: {error}")
         except NotAShow as error:
             self._store.log(batch_id, str(error))
-        except Exception as error:  # the message could hold anything, so log only type and place
-            place = traceback.extract_tb(error.__traceback__)[-1]
-            self._store.log(batch_id, f"Something unexpected went wrong: {type(error).__name__} "
-                                      f"at {Path(place.filename).name}:{place.lineno}")
+        except Exception as error:
+            self._store.log(batch_id, unexpected(error))
         finally:
             self._store.finish_batch(batch_id, status)
             self.show = self.whole = None
@@ -465,7 +458,7 @@ class Runner:
             self._fetch_all(batch_id, [g for g in groups if g.kind == "tv"], tmdb, downloads, log)
         else:
             self.whole = Whole(tuple(group.files for group in groups), tuple(group.kind == "movie" for group in groups),
-                               bool(self._read_speech) and self._store.get_setting("use_speech") != "0", weights=weights(self._store))
+                               bool(self._read_speech) and self._store.is_on("use_speech"), weights=weights(self._store))
             clues = self._read_all(batch_id, [f for g in groups for f in g.files], log)
             for place, group in enumerate(groups):
                 self.whole = self.whole.enter(place)
@@ -537,7 +530,7 @@ class Runner:
         def progress(done: int, total: int, label: str) -> None:
             self._progress(batch_id, done, total, label)
 
-        listens = self._store.get_setting("use_speech") != "0"
+        listens = self._store.is_on("use_speech")
         read_free_clues(group, clues, (episodes, whole_show, references), self._read_screen,
                         self._read_speech if listens else None, self._store.add_reading,
                         log, progress, self._begin)
@@ -552,13 +545,13 @@ class Runner:
                 _warn_about_cut(episode, reference.srt, log)
             return reference
 
-        skip_likely = self._store.get_setting("confirm_likely") != "1"
+        skip_likely = not self._store.is_on("confirm_likely")
         files = {f.key: clues[f.key] for f in group.files}
         outcome = match_with_downloads(files, episodes, references, fetch, skip_likely,
                                        downloads.unavailable(group.tmdb_id, episodes),
                                        group.show, whole_show,
                                        lambda episode: fetch(episode, another=True),
-                                       downloads.without_others(group.tmdb_id, episodes))
+                                       downloads.unavailable(group.tmdb_id, episodes, another=True))
         self._store.set_progress(batch_id, len(group.files), len(group.files), "Comparing clues")
         for code in sorted(outcome.misfiled):
             log(f"{code}: some subtitles listed for it seem to belong to another episode, so they "
@@ -585,8 +578,8 @@ class Runner:
                       downloads: _Downloads, log, only: Collection[str] | None) -> None:
         found = match_movies(
             group.files, clues, tmdb, self._store, downloads, self._read_screen,
-            self._read_speech if self._store.get_setting("use_speech") != "0" else None,
-            self._store.get_setting("confirm_likely") == "1", log,
+            self._read_speech if self._store.is_on("use_speech") else None,
+            self._store.is_on("confirm_likely"), log,
             lambda done, total, label: self._progress(batch_id, done, total, label))
         found = [one for one in found if only is None or one.file.key in only
                  or not (one.result.strong or one.failed)]

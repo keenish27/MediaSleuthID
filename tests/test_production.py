@@ -365,3 +365,14 @@ def test_signing_out_on_one_device_leaves_the_other(home):
     phone, laptop = (signed_in(home.app, home.device()) for _ in range(2))
     phone.post("/signout")
     assert phone.get("/settings").status_code == 303 and laptop.get("/settings").status_code == 200
+
+
+def test_review_and_home_mean_the_same_input_folder(home):
+    home.data = home.root / "data"
+    review = Review(home)
+    review.input = home.videos / "MediaSleuthID" / "Input"  # what the app suggests on a server
+    home.store.set_setting("input_dir", str(review.input))
+    review.add("a.mkv", E1)
+    assert "a.mkv" in home.get("/review").text
+    home.store._write("DELETE FROM settings WHERE name = 'input_dir'")
+    assert "a.mkv" in home.get("/review").text

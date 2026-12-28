@@ -148,7 +148,7 @@ def run(store: Store, tmdb: Tmdb, key_path: Path, folder: str, seasons: tuple[in
         return None
 
     outcome = match_with_downloads(
-        clues, episodes, {}, fetch, store.get_setting("confirm_likely") != "1",
+        clues, episodes, {}, fetch, not store.is_on("confirm_likely"),
         show=group.show, whole_show=whole_show,
         fetch_other=lambda episode: fetch(episode, no_others_key))
     after = {} if not_saved else {r.file_key: r for r in outcome.results}
@@ -188,7 +188,7 @@ def _replay(group: Group, store: Store, ignore_subtitles: bool, known) -> dict[s
 
 
 def _group(store: Store, tmdb: Tmdb, folder: str) -> tuple[Group, Path]:
-    input_dir = Path(store.get_setting("input_dir") or "")
+    input_dir = store.input_folder()
     files: list[VideoFile] = [f for f in scan_input(input_dir) if f.folder == folder]
     if not files:
         raise NotReady(f"There is no folder {folder} with videos in {input_dir}")

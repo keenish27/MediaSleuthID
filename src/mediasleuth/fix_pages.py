@@ -108,12 +108,6 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return Reading(show, changes([as_item(row, {}, True) for row in rows], show),
                        [path for path in show.left_alone if name_key(path) not in busy])
 
-    def is_protected(folder: Path) -> bool:
-        try:
-            return mover.is_protected(folder, mover.read_protected(data_dir))
-        except MovesPaused:
-            return True
-
     # --- the list
 
     def fix_page(request: Request, open_id: int | None = None, error: str = "", status: int = 200,
@@ -152,7 +146,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         linked = sorted(links(reading.found), key=len, reverse=True)
         return page(request, "fix.html", status, reading=reading, group=group,
                     linked=[(one, _linked_text(one)) for one in linked],
-                    protected=is_protected(reading.show.root), limit=limit_notice(reading),
+                    protected=mover.may_be_protected(reading.show.root, data_dir), limit=limit_notice(reading),
                     inside=lambda path: path.relative_to(reading.show.root),
                     leftovers=[path for path in reading.left_alone if path.name.endswith(TEMP)], **values)
 
