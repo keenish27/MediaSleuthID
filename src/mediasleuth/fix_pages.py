@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+import time
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,7 @@ from . import choosing, mover
 from .choosing import find_row, save_show, show_choices, stale_or_none
 from .fixes import Change, Planned, changes, digest, links, plan, temp_path
 from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_ending
+from .limit import LIMIT_REACHED, message, reset_of
 from .models import FixSet, NameFix
 from .mover import MovesPaused
 from .naming import TEMP, CannotName, library_path, name_key
@@ -22,7 +24,7 @@ from .renamer import AWAY, NO_NOTES, Renamer
 from .pictures import Pictures
 from .review import Item, as_item, pick_of
 from .opensubs import explained
-from .runner import LIMIT_REACHED, Group, Runner, library_group
+from .runner import Group, Runner, library_group
 from .scan import InputUnavailable
 from .store import OPEN_FIXES, OPEN_MOVES, AlreadyMoving, Store
 from .tmdb import ServiceError, Tmdb
@@ -156,13 +158,13 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
 
     def limit_notice(reading: Reading) -> str:
         """Why some files still need subtitles."""
-        for saved in store.results(store.latest_batch_id() or 0):
+        latest = store.latest_batch_id() or 0
+        for saved in store.results(latest):
             group = saved["group"]
             if group.get("names_in") == str(reading.show.root) and group["stopped"]:
                 if group["stopped"] != LIMIT_REACHED:
                     return explained(group["stopped"])
-                when = f"It resets in {group['resets_at']}." if group["resets_at"] else "Try again tomorrow."
-                return f"{LIMIT_REACHED} {when} Press Match again after that."
+                return message(reset_of(group, store.batch(latest)), time.time())
         return ""
 
     def after(done: bool, renamed: bool = False) -> RedirectResponse:

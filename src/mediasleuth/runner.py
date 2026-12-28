@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePath
 
 from .library import NotAShow, ShowFolder, guess_show, read_show
+from .limit import LIMIT_REACHED, Reset, forget, learn
 from .matching import (MAX_TRIES_PER_FILE, WAITING, StopDownloads, last_cue_seconds,
                        match_with_downloads, solve, verdict)
 from .media import read_clues as read_video_clues
@@ -31,7 +32,6 @@ CUT_DIFFERENCE = 0.25
 ASK_AGAIN_S = 7 * 86400  # before asking again about an episode without usable subtitles
 EXTRA_WAIT_S = 60  # after the limit resets, in case the clocks differ
 CHECK_EVERY_S = 60
-LIMIT_REACHED = "The subtitle download limit has been reached."
 
 
 @dataclass(frozen=True)
@@ -185,7 +185,8 @@ class _Downloads:
     source: SubtitleSource | None = None
     stopped: str | None = None
     resets_at: str | None = None
-    resets_utc: float | None = None
+    resets_utc: float | None = None  # only if the exact moment is known
+    resets: Reset = Reset()
 
     def _remember_none(self, tmdb_id: int, episode: Title, another: bool) -> None:
         key = no_others_key if another else none_key
@@ -220,8 +221,10 @@ class _Downloads:
         except StopDownloads as stop:
             self.stopped = LIMIT_REACHED
             self.resets_at = getattr(stop, "reset_time", None)
-            self.resets_utc = getattr(stop, "resets_utc", None)
-            when = f"It resets in {self.resets_at}." if self.resets_at else "Try again tomorrow."
+            self.resets = learn(self.store, getattr(stop, "resets_utc", None), self.resets_at)
+            self.resets_utc = None if self.resets.about else self.resets.at
+            when = (f"It resets in {self.resets_at}." if self.resets_at else "Try again tomorrow." if self.resets.at is None else
+                    f"It resets at {time.strftime('%Y-%m-%d %H:%M', time.localtime(self.resets.at))}.")
             self.log(f"{LIMIT_REACHED} {when}")
             raise
         except NoUsableSubtitles:  # a problem with this episode, so the rest carry on
@@ -232,6 +235,7 @@ class _Downloads:
             self._remember_none(tmdb_id, episode, another)
             self.log(f"No {'other ' if another else ''}subtitles exist for {episode.short}")
             return None
+        forget(self.store)
         self.store.save_reference(tmdb_id, episode.code, reference.srt, reference.release)
         left = "" if self.source.remaining is None else f", {self.source.remaining} downloads left"
         release = " ".join(reference.release.split()) or "unnamed release"
@@ -633,7 +637,8 @@ class Runner:
 def _details(group: Group, missing: list[str], downloads: _Downloads) -> dict:
     """What is saved about a group beside its results."""
     return {"title": group.title, "missing_references": missing,
-            "resets_at": downloads.resets_at, "stopped": downloads.stopped,
+            "resets_at": downloads.resets_at, "resets_utc": downloads.resets.at,
+            "resets_about": downloads.resets.about, "stopped": downloads.stopped,
             "downloads_left": downloads.source.remaining if downloads.source else None,
             "tmdb_id": group.tmdb_id, "show": group.show, "seasons": list(group.seasons),
             "folders": list(group.folders), "names_in": group.names_in, "kind": group.kind}

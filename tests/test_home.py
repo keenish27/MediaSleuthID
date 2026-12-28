@@ -485,14 +485,17 @@ def test_after_the_login_waiting_files_can_go_on():
 
 
 def test_a_limit_is_named_only_when_there_was_one():
-    shown, _ = opening(State(**QUIET, waiting=2, limit=True, resets="5 hours"))
-    assert shown.now == "The download limit resets in 5 hours."
-    shown, _ = opening(State(**QUIET, waiting=2, limit=True))
-    assert shown.now == "The download limit was reached."
+    shown, _ = opening(State(**QUIET, waiting=2, limit=True, resets="You can match again in 5 hours."))
+    assert shown.title == "2 files need subtitles" and shown.now == "You can match again in 5 hours."
+    assert shown.note == "The subtitle download limit was reached."
+    shown, _ = opening(State(**QUIET, waiting=2, limit_over=True))
+    assert shown.title == "2 files can go on now" and shown.now == "The download limit has reset"
+    [line] = opening(State(**QUIET, new=1, waiting=1, limit_over=True))[1]
+    assert line.text == "1 file can go on now, because the download limit has reset."
 
 
 @pytest.mark.parametrize("stopped, hours, said", [
-    ("The subtitle download limit has been reached.", 0, "The download limit resets in 5 hours."),
+    ("The subtitle download limit has been reached.", 0, "You can match again in about 5 hours."),
     ("The subtitle download limit has been reached.", 30, "1 file can go on now"),
     (LOGIN_NEEDED, 0, "OpenSubtitles refused the download"),
     ("Your OpenSubtitles key needs a login.", 0, "1 file can go on now")])
@@ -501,7 +504,8 @@ def test_home_knows_why_files_wait(review, stopped, hours, said):  # noqa: F811
         review.site.app.state.keys.forget(name)
     batch = review.store.start_batch()
     review.store.finish_batch(batch, "done")
-    review.store._write("UPDATE batches SET started_at = ? WHERE id = ?", time.time() - hours * 3600, batch)
+    then = time.time() - hours * 3600
+    review.store._write("UPDATE batches SET started_at = ?, finished_at = ? WHERE id = ?", then, then, batch)
     review.add("a.mkv", None, "waiting", stopped=stopped, resets_at="5 hours")
     review.store._write("UPDATE review SET batch_id = ?", batch)
     assert said in words(review.page("/"))

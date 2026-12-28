@@ -8,6 +8,8 @@ from datetime import date
 from pathlib import Path, PurePath
 from urllib.parse import quote
 
+from markupsafe import Markup
+
 from .matching import NEEDS_SUBTITLES
 from .models import FixSet, Move, VideoFile
 from .names import guesses_from, parse_folder_name
@@ -85,11 +87,12 @@ class State:
     new: int = 0
     asks: tuple[Ask, ...] = ()
     problem: str = ""  # why TMDB couldn't be asked
-    resets: str = ""
+    resets: str = ""  # when files can be matched again, if the limit stopped them
     keys: str = ""  # what is missing for OpenSubtitles
     speech: str = ""
     unreadable: tuple[str, ...] = ()
-    limit: bool = False  # the download limit stopped the files in `waiting`
+    limit: bool = False  # the download limit stopped the files in `waiting`, and hasn't reset
+    limit_over: bool = False  # it did, but it has reset
     needs: str = ""  # login or key, if that is missing for OpenSubtitles
     key_once: str = "It’s free, and you enter it once each time the app starts."
     refused: bool = False  # OpenSubtitles didn't let the files in `waiting` download without a login
@@ -233,9 +236,12 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
                           "enter your login in Settings. After that, match again.", Action("Open Settings", to), (which, again)), Line(
                 f"{text}. {why}.", Action("Open Settings", to))
         elif s.limit:
-            why = f"The download limit resets in {s.resets}." if s.resets else "The download limit was reached."
-            yield Opening(text, saved, "c", why, "Match again after that." if s.resets else "Match again tomorrow.",
-                          again, (which,)), Line(f"{text}. {why}", replace(which, label="See which"))
+            yield Opening(text, saved, "c", s.resets, "The subtitle download limit was reached.", again, (which,)), Line(
+                Markup("{}. {}").format(text, s.resets), replace(which, label="See which"))
+        elif s.limit_over:
+            text = f"{files(s.waiting)} can go on now"
+            yield Opening(text, saved, "c", "The download limit has reset", "You can press Match again now. Matching moves nothing.",
+                          again, (which,)), Line(f"{text}, because the download limit has reset.", again)
         else:
             text = f"{files(s.waiting)} can go on now"
             yield Opening(text, saved, "c", f"{'It needs' if one else 'They need'} subtitles, and the app can try again",

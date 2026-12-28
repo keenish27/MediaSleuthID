@@ -420,7 +420,7 @@ def test_likely_is_labelled(site):
     assert "Likely" in page and "Credits fit this episode. Not confirmed." in page
 
 
-@pytest.mark.parametrize("resets_at,text", [("7 hours", "7 hours"), (None, "Try again tomorrow")])
+@pytest.mark.parametrize("resets_at,text", [("7 hours", "in about 7 hours"), (None, "didn’t say when")])
 def test_waiting_is_not_shown_as_unsure(site, resets_at, text):
     page = site.show([result(reason="Waiting for subtitles")],
                      resets_at=resets_at, stopped=LIMIT_REACHED)
@@ -538,7 +538,7 @@ def test_limit_reached_part_way_shows_the_reset_time(site):
     site.internet.remaining = 1
     page = site.post("/test/fetch-all")
     site.finish()
-    assert "It resets in 7 hours" in site.get(page.url.path).text
+    assert "in about 7 hours" in site.get(page.url.path).text
 
 
 # --- the Finished folder

@@ -31,7 +31,7 @@ class Service:
         self.entries, self.remaining, self.base_url = list(entries), remaining, base_url
         self.login_status, self.download, self.limited = login_status, download, limited
         self.link, self.requests = link, []
-        self.reset_utc = None
+        self.reset_utc = self.user_reset = None
         self.files, self.reset_time = list(files), reset_time  # files: replies used before SRT
 
     def __call__(self, request):
@@ -49,7 +49,8 @@ class Service:
         if path == "/infos/user":
             return httpx.Response(200, json={"data": {
                 "allowed_downloads": 20, "remaining_downloads": self.remaining,
-                "downloads_count": 0, "level": "Sub leecher", "user_id": 1, "vip": False}})
+                "downloads_count": 0, "level": "Sub leecher", "user_id": 1, "vip": False} | (
+                    {"reset_time_utc": self.user_reset} if self.user_reset else {})})
         if path == "/infos/formats":
             return httpx.Response(self.login_status, json={"data": {"output_formats": ["srt"]}})
         if self.limited:

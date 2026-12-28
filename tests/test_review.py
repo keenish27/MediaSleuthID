@@ -3,6 +3,7 @@
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import httpx
@@ -181,7 +182,8 @@ def test_waiting_files_show_when_the_limit_resets(review):
     review.store.save_results(batch, {
         "title": "Atlantic Lighthouses, Season 4", "stopped": "The subtitle download limit has been "
         "reached.", "resets_at": "7 hours", "missing_references": []}, [])
-    assert "It resets in 7 hours" in review.page()
+    review.store.finish_batch(batch, "done")
+    assert "in about 7 hours" in review.page()
 
 
 def test_a_login_that_is_missing_links_to_its_setting(review):
@@ -200,9 +202,9 @@ def test_page_says_when_it_will_continue(review):
     review.store.save_results(batch, {
         "title": "Atlantic Lighthouses, Season 4", "stopped": "The subtitle download limit has been "
         "reached.", "resets_at": None, "missing_references": []}, [])
-    assert "Try again tomorrow. Press Match again after that." in review.page() and "carries on" not in review.page()
-    review.site.runner.continues_at = 1_798_000_000.0
-    assert "carries on with them by itself" in review.page()
+    assert "didn’t say when" in review.page() and "carries on" not in review.page()
+    review.site.runner.continues_at = time.time() + 7200
+    assert "the app then carries on by itself" in review.page() and "in 2 hours" in review.page()
 
 
 def test_home_lists_what_needs_attention(review):

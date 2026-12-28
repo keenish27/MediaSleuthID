@@ -15,6 +15,7 @@ from fastapi.responses import RedirectResponse
 from . import choosing, mover
 from .choosing import find_row, stale_or_none
 from .home import group_page
+from .limit import LIMIT_REACHED, Reset, message, reset_of
 from .media import read_duration
 from .models import Move, Replace, ReviewRow
 from .mover import MovesPaused
@@ -24,7 +25,7 @@ from .pictures import Pictures
 from .review import (Item, Planned, Section, blocked, build, is_movie, pick_of, plan_moves, same_answers, size_text, something_new,
                      title_id)
 from .opensubs import explained
-from .runner import LIMIT_REACHED, Runner, movie_mark
+from .runner import Runner, movie_mark
 from .store import OPEN_MOVES, AlreadyMoving, Store
 from .tmdb import ServiceError, Tmdb
 
@@ -114,13 +115,13 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             group = saved["group"]
             text = explained(group.get("stopped") or "")
             if text == LIMIT_REACHED:
-                text += f" It resets in {group['resets_at']}." if group["resets_at"] else " Try again tomorrow."
-                if runner.continues_at:
-                    text += (f" The app carries on with them by itself after "
-                             f"{time.strftime('%H:%M', time.localtime(runner.continues_at))}, if it’s "
-                             f"running and its computer is awake.")
-                else:
-                    text += " Press Match again after that."
+                reset, now = reset_of(group, store.batch(batch_id)), time.time()
+                alone = runner.continues_at
+                if alone and reset.at is None:
+                    reset = Reset(alone)
+                text = message(reset, now)
+                if alone and not reset.over(now):
+                    text += " Or leave it: the app then carries on by itself, if it’s running and its computer is awake."
             elif text:
                 text += " After that, press Match again."
             found[group["title"]] = text

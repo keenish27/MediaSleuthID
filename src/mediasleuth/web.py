@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .choosing import FILM_ICON, KEEP_A_DAY, picture, save_show, show_choices
@@ -27,6 +28,7 @@ from .home import (Ask, Job, Matching, State, after_name, ask_of, by_need, doing
 from .keys import NEEDS_LOGIN, Keys, SavedKeys
 from .lengths import Lengths
 from .library import NotAShow, read_show
+from .limit import DAY_S, LIMIT_REACHED, message, reset_of, when_again
 from .login import Login
 from .login_pages import WITH_COPY, add_login_pages, set_cookie
 from .looks import LOOKS, STATIC, Kit, look_of
@@ -42,7 +44,7 @@ from .reading import file_name
 from .renamer import Renamer
 from .review import CHOICE, Item, decided_by, evidence_of, is_movie, kind_of, size_text
 from .review_pages import WAIT_FOR_KEPT_S, add_review_pages
-from .runner import LIMIT_REACHED, Group, Runner, build_groups, leave_alone, movie_mark, not_alone
+from .runner import Group, Runner, build_groups, leave_alone, movie_mark, not_alone
 from .scan import VIDEO_EXTENSIONS, InputUnavailable, scan_input
 from .show_run import Part, ShowRun, Whole
 from .settings_pages import add_settings_pages
@@ -57,7 +59,6 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost"}  # on someone's own computer
 HOME, DRIVES = Path.home(), Path("/Volumes")
 WAIT_FOR_LENGTHS_S = 0.4  # so that most show the first time
 SETUP_AT_FOLDERS = "setup_at_folders"  # set while someone is choosing folders for the first time
-LIMIT_LASTS_S = 24 * 3600  # OpenSubtitles counts downloads by the day
 MOST_NAMED = 10  # video files named in the folder chooser
 NO_OS_KEY = "Enter your OpenSubtitles key in Settings."
 READY = {"both": "Both keys work.",
@@ -75,13 +76,15 @@ _HEADERS = {
 
 
 LIVE = '<script src="/static/live.js?'  # Kit.live writes it
+CLOCK = '<time datetime="'  # a moment that the browser tells by its own clock
 MOST_FIELDS = 100_000  # Review sends up to three for each file, and the usual limit is 1,000
 
 
 def said(text: object) -> str:
     """The app's words with curly apostrophes. A name with an apostrophe of its own stays as it is."""
+    kind = Markup if isinstance(text, Markup) else str
     text = re.sub(r"(?<=n)'(?=t\b)|(?<=\b[Ii]t)'(?=s\b)", "’", str(text or ""))
-    return text.replace("show's folder", "show’s folder")
+    return kind(text.replace("show's folder", "show’s folder"))
 
 
 class _LongForm(Request):
@@ -171,9 +174,12 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         response = templates.TemplateResponse(request, name, {"kit": kit, **values}, status_code=status)
         text = response.body.decode()
         request.state.live = LIVE in text  # text of the user's is escaped, so only the app can write this
-        if not server.production:
+        request.state.clock = CLOCK in text
+        if request.state.clock:
+            text = text.replace("</head>", f"{kit.clock()}</head>", 1)
+        elif not server.production:
             return response
-        return HTMLResponse(server.words(text), status)
+        return HTMLResponse(server.words(text) if server.production else text, status)
 
     @app.middleware("http")
     async def only_this_site(request: Request, call_next):
@@ -194,7 +200,8 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         response = await run_in_threadpool(sent_away, request) or await call_next(request)
         kept = response.headers.get("cache-control")  # only pictures and fixed files say so
         response.headers.update(_HEADERS)
-        if request.url.path in WITH_COPY:
+        if request.url.path in WITH_COPY or (
+                getattr(request.state, "clock", False) and not request.state.live):
             response.headers["Content-Security-Policy"] = "script-src 'self'; " + _HEADERS["Content-Security-Policy"]
         elif getattr(request.state, "live", False):
             response.headers["Content-Security-Policy"] = ("script-src 'self'; connect-src 'self'; "
@@ -495,17 +502,22 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             sum(file.key not in reviewed for group in groups if group.ready for file in group.files),
             tuple(Ask(group.title, ask, group.folders[0], len(group.files)) for group in stuck if (ask := ask_of(group))),
             next((group.problem for group in stuck if not ask_of(group)), ""),
-            resets, opensubtitles_problem(), speech_notice(), unreadable, stopped == LIMIT_REACHED,
+            resets, opensubtitles_problem(), speech_notice(), unreadable, stopped == LIMIT_REACHED and bool(resets), stopped == LIMIT_REACHED and not resets,
             "" if not opensubtitles_problem() else "login" if keys.get("os_key") else "key", server.key_once,
             stopped == LOGIN_NEEDED and not keys.get("os_user"), of_names.name if of_names else "",
             whole_of(batch) if latest else None)
 
     def why_waiting(rows: list[ReviewRow]) -> tuple[str, str]:
-        """What stopped the subtitles for these files, if it can still be so, and when a limit resets."""
+        """What stopped the subtitles for these files, if it can still be so. For a limit that hasn't reset yet, also when
+        they can be matched again."""
+        now = time.time()
+        if limits := [reset_of(row.group, store.batch(row.batch_id)) for row in rows if row.group.get("stopped") == LIMIT_REACHED]:
+            left = [reset for reset in limits if not reset.over(now)]
+            return LIMIT_REACHED, when_again(max(left, key=lambda reset: reset.at or 0), now) if left else ""
         for row in rows:
             batch = store.batch(row.batch_id)
-            if row.group.get("stopped") and not (batch and time.time() - batch["started_at"] > LIMIT_LASTS_S):
-                return row.group["stopped"], row.group.get("resets_at") or ""
+            if row.group.get("stopped") and not (batch and now - batch["started_at"] > DAY_S):
+                return row.group["stopped"], ""
         return "", ""
 
     # --- settings
@@ -759,7 +771,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         return page(request, "batch.html", run=run, whole=whole, parts_of=parts_of, about=about, cards=cards, batch=batch, when=when(batch["started_at"]), running=running, still=still, names=names,
                     matching_now=after_name(now) if about else now, doing_now=doing_now(batch["label"]),
                     finished=watching and batch["status"] == "done" and saved,
-                    entries=[] if running or watching else [_entry(e) for e in saved],
+                    entries=[] if running or watching else [_entry(e, batch) for e in saved],
                     recent=store.read_log(batch_id)[-5:])
 
     @app.get("/batch/{batch_id}/log")
@@ -785,13 +797,13 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     return app
 
 
-def _entry(saved: dict) -> dict:
+def _entry(saved: dict, batch: dict) -> dict:
     """One group's results, ready for the page."""
     rows = [_row(result) for result in saved["results"]]
     group = saved["group"]
     notice = explained(group.get("stopped") or "")
     if notice == LIMIT_REACHED:
-        notice += f" It resets in {group['resets_at']}." if group["resets_at"] else " Try again tomorrow."
+        notice = message(reset_of(group, batch), time.time())
     waiting = any(row["kind"] == NEEDS_SUBTITLES for row in rows) if rows else group["missing_references"]
     if not waiting:
         notice = ""  # downloads stopped, but nothing here needed them

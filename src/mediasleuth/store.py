@@ -21,7 +21,7 @@ from .models import (Clue, Credit, Episode, FileClues, FixSet, MatchResult, Move
 from .naming import name_key
 
 SETTINGS = {"input_dir", "input_marker", "confirm_likely", "use_speech", "finished_dir", "finished_marker",
-            "continue_waiting", "names_dir", "movie_folders", "look", "install_id", "setup_at_folders", "reading_times"}
+            "continue_waiting", "names_dir", "movie_folders", "look", "install_id", "setup_at_folders", "reading_times", "limit_resets"}
 OPEN_MOVES = ("waiting", "moving", "copied", "look", "undoing")  # as in the indexes below
 OPEN_FIXES = ("waiting", "working", "half")
 

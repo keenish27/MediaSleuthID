@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 import httpx
 
+from .limit import LONGEST_S
 from .matching import StopDownloads, last_cue_seconds, words
 from .models import Movie, NoUsableSubtitles, Reference, Title
 from .tmdb import USER_AGENT, ServiceError
@@ -17,7 +18,6 @@ from .tmdb import USER_AGENT, ServiceError
 HOSTS = ("api.opensubtitles.com", "vip-api.opensubtitles.com")
 MAX_FILE_BYTES = 5 * 1024 * 1024
 RATE_LIMIT_WAIT_S = 10
-LONGEST_RESET_S = 26 * 3600  # the limit is daily, so a later time is a mistake
 MIN_WORDS = 100  # anything shorter is an error page or a stub, not an episode
 MAX_FILES_PER_EPISODE = 2  # each one uses a download
 
@@ -108,6 +108,7 @@ class OpenSubs:
         self._host, self._token = host, body["token"]
         user = self._body(self._call("GET", "/infos/user")).get("data", {})
         self.remaining = user.get("remaining_downloads")
+        self._resets_utc = _utc_seconds(user.get("reset_time_utc"))  # not every reply has it
 
     def fetch(self, tmdb_id: int, episode: Title,
               skip: Collection[str] = ()) -> Reference | None:
@@ -246,4 +247,4 @@ def _utc_seconds(text: object) -> float | None:
     except (TypeError, ValueError):
         return None
     seconds = (when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp()
-    return seconds if 0 < seconds - time.time() <= LONGEST_RESET_S else None
+    return seconds if 0 < seconds - time.time() <= LONGEST_S else None

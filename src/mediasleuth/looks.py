@@ -76,6 +76,10 @@ class Kit:
         return Markup('<script src="{0}" data-seconds="{1}" defer></script>'
                       '<noscript><meta http-equiv="refresh" content="{1}"></noscript>').format(self.shared("live.js"), seconds)
 
+    def clock(self) -> Markup:
+        """For the head of a page that names a moment."""
+        return Markup('<script src="{}" defer></script>').format(self.shared("clock.js"))
+
     def icon(self, name: str, cls: str = "") -> Markup:
         return Markup('<svg class="ic {}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{}</svg>'
                       ).format(cls, Markup(self._icons["icon"][name]))
