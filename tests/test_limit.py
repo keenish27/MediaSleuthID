@@ -94,6 +94,29 @@ def test_matching_too_early_keeps_the_time_also_after_a_restart(world, tmp_path)
     assert again["resets_utc"] == at and not again["resets_about"]
 
 
+def older(world, ended):  # noqa: F811
+    """A match by a version that saved only the service's words."""
+    world.add(f"{D1}/a.mkv", 2)
+    limited(world, reset_time="16 hours")
+    world.store.set_setting("limit_resets", "")
+    for table in ("review", "results"):
+        world.store._write(f"UPDATE {table} SET grouping = json_remove(grouping, '$.resets_utc', '$.resets_about')")
+    world.store._write("UPDATE batches SET finished_at = ?", ended)
+
+
+def test_matching_too_early_keeps_the_estimate_of_an_older_version(world):  # noqa: F811
+    ended = time.time() - 3600
+    older(world, ended)
+    for _ in range(2):  # the second time it is remembered
+        again = limited(world, reset_time=None)
+        assert again["resets_utc"] == ended + 16 * 3600 and again["resets_about"]
+
+
+def test_an_older_estimate_that_has_passed_is_not_kept(world):  # noqa: F811
+    older(world, time.time() - 17 * 3600)
+    assert limited(world, reset_time=None)["resets_utc"] is None
+
+
 def test_a_time_that_has_passed_is_not_kept(world):  # noqa: F811
     world.add(f"{D1}/a.mkv", 2)
     limited(world, resets_utc=time.time() - 5, reset_time=None)

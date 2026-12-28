@@ -82,9 +82,16 @@ def learn(store: Store, exact: float | None, words: str | None) -> Reset:
     known = Reset(*saved) if saved and now < saved[0] <= now + LONGEST_S else Reset()
     left = seconds_in(words)
     found = (Reset(exact) if exact and exact > now else known if known.at and not known.about else
-             Reset(now + left, True) if left else known)
+             Reset(now + left, True) if left else known if known.at else _from_results(store, now))
     store.set_setting(_KNOWN, json.dumps([found.at, found.about]) if found.at else "")
     return found
+
+
+def _from_results(store: Store, now: float) -> Reset:
+    """What the files on Review and Fix names still say. Older versions kept the moment nowhere else."""
+    found = [reset_of(row.group, store.batch(row.batch_id)) for row in store.review_rows()
+             if row.group.get("stopped") == LIMIT_REACHED]
+    return max((reset for reset in found if reset.at and not reset.over(now)), key=lambda reset: reset.at, default=Reset())
 
 
 def forget(store: Store) -> None:
