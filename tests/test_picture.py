@@ -53,9 +53,30 @@ def test_worker_crash_is_a_plain_reason(tmp_path, monkeypatch):
 
 def test_says_where_the_time_went(tmp_path):
     found = read_screen(make(tmp_path, ("IT RUNS DEEPER", 3, 8)))
-    assert re.fullmatch(r"\d+ frames? read in [\d.]+, waited [\d.]+ for the video, processor [\d.]+ and [\d.]+, "
+    assert re.fullmatch(r"\d+ frames? of the first 0\.2 minutes read in [\d.]+, waited [\d.]+ for the video, processor [\d.]+ and [\d.]+, "
                         r"(usual|Intel) engine"
                         r"(, held back [\d.]+)?", found.work)
+
+
+WRITER, DIRECTOR = "Written by ANN HALE", "Directed by BO REED"
+
+
+@pytest.mark.parametrize("texts, read, not_read", [
+    ([(WRITER, 14, 17), (DIRECTOR, 18, 21), ("MUCH LATER", 28, 34)], [WRITER, DIRECTOR], ["MUCH LATER"]),
+    ([(WRITER, 1, 3), (DIRECTOR, 4, 6), ("MUCH LATER", 14, 20)], [WRITER, DIRECTOR], ["MUCH LATER"]),
+    ([(WRITER, 1, 4), (DIRECTOR, 9, 13), ("JUST AFTER", 13, 15)], [WRITER, DIRECTOR, "JUST AFTER"], []),
+    ([(WRITER, 1, 4), ("MUCH LATER", 22, 28), ("TOO LATE", 32, 38)], [WRITER, "MUCH LATER"], ["TOO LATE"]),
+], ids=["late credits", "early credits", "credits at the end of the first part", "no director"])
+def test_reads_on_until_the_credits_were_shown(tmp_path, monkeypatch, texts, read, not_read):
+    monkeypatch.setattr(ort, "InferenceSession", ort.InferenceSession)  # the reader changes it
+    monkeypatch.setattr(worker.logging, "disable", lambda level: None)
+    monkeypatch.setattr(worker, "READ_FIRST_S", 10)
+    monkeypatch.setattr(worker, "READ_AT_MOST_S", 30)
+    monkeypatch.setattr(worker, "AFTER_CREDITS_S", 6)
+    lines, _ = worker.read_screen(str(make(tmp_path, *texts, seconds=40)), False)
+    found = {text.replace(" ", "").upper() for text, _ in lines}
+    plain = [[text.replace(" ", "").upper() for text in some] for some in (read, not_read)]
+    assert found.issuperset(plain[0]) and found.isdisjoint(plain[1])
 
 
 def shown(text="IT RUNS DEEPER"):

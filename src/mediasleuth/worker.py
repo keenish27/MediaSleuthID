@@ -14,8 +14,12 @@ import sys
 import time
 from pathlib import Path
 
+from .screen import credits_begun
+
 FRAME_EVERY_S = 2
 READ_FIRST_S = 300
+READ_AT_MOST_S = 600  # if the writer's and the director's credit weren't both shown by then
+AFTER_CREDITS_S = 10  # a name can appear a moment after "Directed by"
 LISTEN_FIRST_S = 2 * 3600
 THREADS = 2
 _WIDEST = 1280
@@ -133,14 +137,19 @@ def read_screen(path: str, intel: bool) -> tuple[list[tuple[str, float]], str]:
     width, height = _size(path)
     frame_bytes = width * height * 3
     command = ["ffmpeg", "-nostdin", "-v", "error", "-threads", str(THREADS), "-i", path,
-               "-map", "0:V:0", "-t", str(READ_FIRST_S),
+               "-map", "0:V:0", "-t", str(READ_AT_MOST_S),
                "-vf", f"fps=1/{FRAME_EVERY_S},scale={width}:{height}",
                "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
     lines, last, number = [], None, 0
+    credited: dict[str, float] = {}  # when each of the two credits was first shown
     looked, reading, began = 0, 0.0, time.monotonic()
     with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as video:
         while len(data := video.stdout.read(frame_bytes)) == frame_bytes:
+            at_s = float(number * FRAME_EVERY_S)
+            if at_s >= READ_FIRST_S and len(credited) == 2 and at_s >= max(credited.values()) + AFTER_CREDITS_S:
+                video.terminate()
+                break
             frame = np.frombuffer(data, np.uint8).reshape(height, width, 3)
             small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (96, 64),
                                interpolation=cv2.INTER_AREA).astype(int)
@@ -153,12 +162,15 @@ def read_screen(path: str, intel: bool) -> tuple[list[tuple[str, float]], str]:
                 looked += 1
                 if found.txts:
                     rows = sorted(zip(found.boxes, found.txts), key=lambda x: x[0][:, 1].mean())
-                    lines += [(text, float(number * FRAME_EVERY_S)) for _, text in rows]
+                    lines += [(text, at_s) for _, text in rows]
+                    for role in {role for _, text in rows for role in credits_begun(text)}:
+                        credited.setdefault(role, at_s)
             number += 1
     if not number:
         raise RuntimeError("no frames")
     waited = time.monotonic() - began - reading
-    work = (f"{looked} {'frame' if looked == 1 else 'frames'} read in {reading:.1f}, waited {waited:.1f} for the video, "
+    work = (f"{looked} {'frame' if looked == 1 else 'frames'} of the first "
+            f"{number * FRAME_EVERY_S / 60:.1f} minutes read in {reading:.1f}, waited {waited:.1f} for the video, "
             f"processor {_processor(resource.RUSAGE_SELF):.1f} and {_processor(resource.RUSAGE_CHILDREN):.1f}, {engine_used(read)}")
     if held := held_back() - held:
         work += f", held back {held:.1f}"

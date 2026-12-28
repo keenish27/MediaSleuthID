@@ -181,6 +181,24 @@ def test_picture_and_speech_round_trip(store):
 
 E1 = Episode(4, 1, "One", "About one", 30, (Credit("Ann", "writer"),))
 E2 = Episode(4, 2, "Two", "", None)
+def test_pictures_read_before_late_credits_were_looked_for_are_read_again(tmp_path):
+    """Older versions stopped after 5 minutes."""
+    files = {name: replace(video(), path=Path(f"/in/S4D1/{name}.mkv")) for name in ("credits", "none", "blank", "unread")}
+    both = (ScreenLine("Written by", 2.0), ScreenLine("ANN HALE", 2.0), ScreenLine("DIRECTED BY BO REED", 8.0))
+    screens = {"credits": both, "none": both[:2], "blank": (), "unread": None}
+    old = Store(tmp_path / "app.db")
+    for name, file in files.items():
+        old.save_clues(file, FileClues(1900.0, "", None, screens[name], "said"))
+    with sqlite3.connect(tmp_path / "app.db") as db:
+        db.execute("PRAGMA user_version = 0")
+    new = Store(tmp_path / "app.db")
+    assert {name: new.get_clues(file).screen for name, file in files.items()} == {
+        "credits": both, "none": None, "blank": None, "unread": None}
+    assert all(new.get_clues(file).spoken == "said" for file in files.values())
+    new.add_reading(files["none"], "screen", both[:2])  # read to the end by now, so it stays
+    assert Store(tmp_path / "app.db").get_clues(files["none"]).screen == both[:2]
+
+
 GROUP = {"title": "Show, Season 4", "tmdb_id": 7, "show": "Show", "seasons": [4], "folders": ["S4D1"]}
 
 

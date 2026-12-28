@@ -83,6 +83,11 @@ def _names_in(text: str, known: Iterable[str]) -> set[str]:
             if _plain(name) in whole or any(_same_person(part, name) for part in parts)}
 
 
+def credits_begun(text: str) -> set[str]:
+    """Which of the two useful credits this line announces: the writer's, the director's, or both."""
+    return {role for role, label in (("writer", _WRITER), ("director", _DIRECTOR)) if label.search(text)}
+
+
 def _read_credits(lines: Sequence[ScreenLine], episodes: list[Episode]) -> dict[str, set[str]]:
     """The show's writers and directors named on screen under the right label."""
     known = {role: {c.name for e in episodes for c in e.credits if c.role == role}

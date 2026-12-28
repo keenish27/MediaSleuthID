@@ -19,6 +19,7 @@ from .media import DAMAGED, UNREADABLE
 from .models import (Clue, Credit, Episode, FileClues, FixSet, MatchResult, Move, Movie, NameFix,
                      Pick, Reference, Replace, ReviewRow, ScreenLine, Title, VideoFile)
 from .naming import name_key
+from .screen import credits_begun
 
 SETTINGS = {"input_dir", "input_marker", "confirm_likely", "use_speech", "finished_dir", "finished_marker",
             "continue_waiting", "names_dir", "movie_folders", "look", "install_id", "setup_at_folders", "reading_times", "limit_resets"}
@@ -116,6 +117,16 @@ class Store:
             if name not in {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
         self._db.execute("UPDATE known_subtitles SET used_at = ? WHERE used_at IS NULL", (time.time(),))
+        if self._db.execute("PRAGMA user_version").fetchone()[0] < 1:
+            self._forget_pictures_without_credits()
+
+    def _forget_pictures_without_credits(self) -> None:
+        """Once: older versions read only the first 5 minutes, so credits after that were missed. The next match reads on."""
+        with self._transaction() as db:
+            for row in db.execute("SELECT path, screen FROM clues WHERE screen IS NOT NULL").fetchall():
+                if len({role for text, _ in json.loads(row["screen"]) for role in credits_begun(text)}) < 2:
+                    db.execute("UPDATE clues SET screen = NULL WHERE path = ?", (row["path"],))
+            db.execute("PRAGMA user_version = 1")
 
     def _write(self, sql: str, *values) -> int:
         with self._lock:
