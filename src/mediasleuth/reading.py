@@ -38,6 +38,7 @@ def add_reading(clues: dict[str, FileClues], files: Sequence[VideoFile], field: 
             continue
         clues[file.key] = replace(clues[file.key], **{field: found})
         save(file, field, found)
-        log(f"{file_name(file)}: {done} ({time.monotonic() - started:.1f} seconds)")
+        work = getattr(found, "work", "")
+        log(f"{file_name(file)}: {done} ({time.monotonic() - started:.1f} seconds{': ' + work if work else ''})")
     if files:
         progress(len(files), len(files), "Comparing clues")

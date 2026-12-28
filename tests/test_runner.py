@@ -8,10 +8,11 @@ import pytest
 from helpers import another, summary, talk
 from mediasleuth.library import read_show
 from mediasleuth.models import (Credit, Episode, FileClues, NoUsableSubtitles, Pick, Reference,
-                                ScreenLine)
+                                ScreenLine, VideoFile)
 from mediasleuth.naming import name_key
 from mediasleuth.opensubs import OpenSubs, QuotaReached
-from mediasleuth.picture import ReadingFailed
+from mediasleuth.picture import ReadingFailed, Screen
+from mediasleuth.reading import add_reading
 from mediasleuth.runner import Runner, build_groups, library_group, movie_mark
 from mediasleuth.scan import scan_input
 from mediasleuth.store import Store
@@ -767,6 +768,16 @@ def test_log_names_the_deciding_clues(encoded):
     assert "a.mkv: read the picture (" in log and "seconds)" in log
     assert "S04E07, strong. The credits fit only this episode" in log
     assert "Clues for ATLANTIC_LIGHTHOUSES_S4D1/a.mkv: credits S04E07" in log
+
+
+def test_log_says_where_the_time_of_a_reading_went():
+    file, found, log = VideoFile(Path("/x/a.mkv"), "", 1, 1), Screen((ScreenLine("FOG", 2.0),)), []
+    found.work = "3 frames read in 1.0"
+    clues = {file.key: FileClues(None, "", "")}
+    add_reading(clues, [file], "screen", lambda path: found, "Reading", "read the picture",
+                lambda *saved: None, log.append, lambda *progress: None)
+    assert clues[file.key].screen == (ScreenLine("FOG", 2.0),)
+    assert log[0].startswith("a.mkv: read the picture (") and log[0].endswith(" seconds: 3 frames read in 1.0)")
 
 
 def test_log_has_no_dialogue(encoded):

@@ -1,10 +1,15 @@
+import re
 import subprocess
+import sys
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
+import onnxruntime
 import pytest
+from rapidocr.inference_engine.onnxruntime import main as ort
 
-from mediasleuth import picture
+from mediasleuth import picture, worker
 from mediasleuth.picture import ReadingFailed, read_screen
 
 
@@ -30,7 +35,8 @@ def test_reads_text_with_its_time(tmp_path):
 
 
 def test_blank_video_gives_nothing(tmp_path):
-    assert read_screen(make(tmp_path)) == ()
+    found = read_screen(make(tmp_path))
+    assert found == () and found.work.endswith("no engine needed")
 
 
 def test_unreadable_file_is_a_plain_reason(tmp_path):
@@ -43,3 +49,111 @@ def test_worker_crash_is_a_plain_reason(tmp_path, monkeypatch):
     monkeypatch.setattr(picture, "WORKER", ["false"])
     with pytest.raises(ReadingFailed, match="Couldn't read the picture"):
         read_screen(tmp_path / "x.mkv")
+
+
+def test_says_where_the_time_went(tmp_path):
+    found = read_screen(make(tmp_path, ("IT RUNS DEEPER", 3, 8)))
+    assert re.fullmatch(r"\d+ frames? read in [\d.]+, waited [\d.]+ for the video, processor [\d.]+ and [\d.]+, "
+                        r"(usual|Intel) engine"
+                        r"(, held back [\d.]+)?", found.work)
+
+
+def shown(text="IT RUNS DEEPER"):
+    image = np.full((240, 640, 3), 40, np.uint8)
+    cv2.putText(image, text, (20, 130), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (255, 255, 255), 3)
+    return image
+
+
+@pytest.fixture
+def reader(monkeypatch):
+    """Makes a reader with its models loaded, and puts back what it changes in RapidOCR."""
+    monkeypatch.setattr(ort, "InferenceSession", ort.InferenceSession)
+
+    def make(intel):
+        read = worker.text_reader(intel)
+        assert read(shown()).txts  # the models are loaded only now
+        return read
+    return make
+
+
+class FakeModel:
+    """Stands in for Intel's engine, which isn't made for every computer: the usual one does the work."""
+    def __init__(self, path, broken=False):
+        self.session, self.broken, self.asked = onnxruntime.InferenceSession(path), broken, 0
+
+    def __call__(self, given):
+        self.asked += 1
+        if self.broken:
+            raise RuntimeError("out of order")
+        return self.session.run(None, {self.session.get_inputs()[0].name: given[0]})
+
+
+def fake_engine(monkeypatch, **how):
+    made = []
+
+    class Core:
+        def compile_model(self, path, device, settings):
+            assert device == "CPU" and settings["INFERENCE_NUM_THREADS"] == worker.THREADS
+            made.append(FakeModel(path, **how))
+            return made[-1]
+    monkeypatch.setitem(sys.modules, "openvino", SimpleNamespace(Core=Core))
+    return made
+
+
+def test_threads_do_not_stay_busy_while_they_wait(reader):
+    read = reader(False)
+    for part in (read.text_det, read.text_rec):
+        options = part.session.session.get_session_options()
+        assert options.get_session_config_entry("session.intra_op.allow_spinning") == "0"
+        assert options.intra_op_num_threads == worker.THREADS
+    assert worker.engine_used(read) == "usual engine"
+
+
+@pytest.mark.parametrize("maker, intel", [("GenuineIntel", True), ("AuthenticAMD", False)])
+def test_only_intel_processors_use_intels_engine(tmp_path, maker, intel):
+    about = tmp_path / "cpuinfo"
+    about.write_text(f"processor\t: 0\nvendor_id\t: {maker}\nmodel name\t: One\n")
+    assert worker.is_intel(about) is intel
+    assert not worker.is_intel(tmp_path / "none")  # a Mac
+
+
+def test_intels_engine_does_the_work(reader, monkeypatch):
+    made = fake_engine(monkeypatch)
+    read = reader(True)
+    assert len(made) == 2 and all(model.asked for model in made)
+    assert worker.engine_used(read) == "Intel engine"
+
+
+def test_without_intels_engine_the_usual_one_reads(reader, monkeypatch):
+    monkeypatch.setitem(sys.modules, "openvino", None)  # importing it fails
+    assert worker.engine_used(reader(True)) == "usual engine"
+
+
+def test_when_intels_engine_fails_the_usual_one_reads(reader, monkeypatch):
+    made = fake_engine(monkeypatch, broken=True)
+    read = reader(True)
+    assert read(shown()).txts and [model.asked for model in made] == [1, 1]  # not tried again
+    assert worker.engine_used(read) == "usual engine"
+
+
+def test_when_intels_engine_crashes_the_file_is_read_again(tmp_path, monkeypatch):
+    crash = tmp_path / "worker.sh"
+    crash.write_text('if [ "$3" = usual ]; then echo \'[[["FOG", 2.0]], "read"]\'; else kill -SEGV $$; fi\n')
+    monkeypatch.setattr(picture, "WORKER", ["sh", str(crash)])
+    found = read_screen(tmp_path / "x.mkv")
+    assert [line.text for line in found] == ["FOG"] and found.work == "read"
+
+
+def test_both_engines_read_the_same(reader):
+    pytest.importorskip("openvino", reason="Intel's engine is only in the package for Intel and AMD")
+    usual, intel = reader(False), reader(True)
+    assert (worker.engine_used(usual), worker.engine_used(intel)) == ("usual engine", "Intel engine")
+    for text in ("IT RUNS DEEPER", "Written by Ada Moss", "Directed by Lee Finch", "Zero", "THE HARBOR LIGHT"):
+        assert usual(shown(text)).txts == intel(shown(text)).txts
+
+
+def test_time_held_back_by_the_limit(tmp_path):
+    stat = tmp_path / "cpu.stat"
+    stat.write_text("usage_usec 9000000\nnr_throttled 4\nthrottled_usec 2500000\n")
+    assert worker.held_back(stat) == 2.5
+    assert worker.held_back(tmp_path / "none") == 0.0  # not in a container

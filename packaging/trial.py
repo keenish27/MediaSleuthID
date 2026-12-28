@@ -114,6 +114,7 @@ def readers(image: str, videos: Path) -> None:
         "-c:v", "mpeg4", "-c:a", "aac", "/videos/made-up.mkv")
     screen, seconds = run("python", "-m", "mediasleuth.worker", "screen", "/videos/made-up.mkv")
     ok(f"reads the title on screen, in {seconds:.0f} s", "HARBOR" in screen.upper())
+    print(f"      {json.loads(screen)[1]}")
     speech, seconds = run("python", "-m", "mediasleuth.worker", "speech", "/videos/made-up.mkv", "/opt/speech", "1")
     heard = words_heard(speech)
     ok(f"hears what is said, in {seconds:.0f} s", heard_enough(heard))
