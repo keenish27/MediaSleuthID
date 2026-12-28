@@ -20,15 +20,16 @@ class Watched(Runner):
 
     def __setattr__(self, name, value):
         super().__setattr__(name, value)
-        if name == "whole" and value is not None and value.most:
+        if name == "whole" and value is not None and value.reads:
             self.__dict__.setdefault("seen", []).append(value)
 
 
 def watch(world, **options):  # noqa: F811
     runner = Watched(world.store, lambda: world.tmdb, world.make_source, world.read_clues, lambda files: world.growing,
                      world.read_screen, world.read_speech)
-    runner.run(world.store.start_batch(), **options)
-    assert runner.whole is None  # over
+    batch = world.store.start_batch()
+    runner.run(batch, **options)
+    assert runner.whole is None and world.store.batch(batch)["status"] == "done"
     return runner.__dict__.get("seen", [])
 
 
@@ -42,7 +43,8 @@ def check(seen):
     bars = [whole.at_bar for whole in seen]
     steps = [after - before for before, after in zip(bars, bars[1:])]
     assert all(step >= 0 for step in steps), "the bar went back"
-    assert max(steps, default=0) <= 2 / seen[0].most + 1e-9, "the bar jumped"
+    many = min(sum(sum(need.values()) for need in whole.needs) for whole in seen[:1] + [w for w in seen if w.place == 0][:1])
+    assert max(steps, default=0) <= max(0.15, 1.5 / max(many, 1)) + 1e-9, "the bar jumped"
     assert bars[0] > 0 and bars[-1] <= 0.95 + 1e-9, "the bar was empty, or full too early"
     assert len({whole.bar is None for whole in seen}) == 1, "the bar came or went"
     for group, files in enumerate(seen[0].groups):
@@ -99,7 +101,7 @@ def test_later_parts_that_are_not_needed_do_not_move_the_bar(world):  # noqa: F8
     files = tuple(VideoFile(Path(f"/{n}.mkv"), "", 1, n) for n in range(4))
     whole = Whole((files,), (False,)).start({f.key: None for f in files})
     for number in range(4):
-        whole = whole.at(number).read()
+        whole = whole.at(number).read("subtitles")
     whole = whole.at(4).know({f.key: FileClues(1.0, "talk", None) for f in files}).enter(0)
     before = whole.at_bar
     whole = whole.begin("screen").begin("spoken").begin(COMPARE)
@@ -112,7 +114,7 @@ def test_files_that_were_read_in_an_earlier_match(world):  # noqa: F811
     assert not watch(world)  # nothing to read any more, so there is no bar
     add(world, S3, 301, None, None)
     seen = check(watch(world))
-    assert seen[0].most <= 9  # only the new ones count
+    assert sum(seen[0].needs[0].values()) <= 6 and seen[0].unread == 3  # only the new ones count
 
 
 def test_files_that_are_being_copied_or_cant_be_read(world):  # noqa: F811
@@ -167,13 +169,24 @@ def test_downloads_and_the_daily_limit(world, limit):  # noqa: F811
 
 @pytest.mark.parametrize("shows, films", [((), (None, None, None)), ((S4,), (None, 5)), ((S1, S4), (3,))])
 def test_movies_alone_and_with_shows(world, shows, films):  # noqa: F811
-    world.tmdb.search_movie = lambda title, year=None: []
+    world.tmdb.candidates = lambda names: []
     world.store.set_choice(FILMS, {"kind": "movie"})
     add(world, FILMS, *films)
     for folder in shows:
         add(world, folder, None, 2, 3)
     seen = check(watch(world))
     assert "working out which movie it is" in [whole.text for whole in seen]
+    movies = seen[0].movies.index(True)
+    assert max(whole.done for whole in seen if whole.place == movies) == len(films)
+
+
+def test_movies_read_earlier_and_new_ones(world):  # noqa: F811
+    world.tmdb.candidates = lambda names: []
+    world.store.set_choice(FILMS, {"kind": "movie"})
+    add(world, FILMS, None, 2)
+    check(watch(world))
+    add(world, FILMS, None, 2, None, None, 5)
+    check(watch(world))
 
 
 def test_one_file_has_no_bar_and_no_count(world):  # noqa: F811
@@ -183,14 +196,93 @@ def test_one_file_has_no_bar_and_no_count(world):  # noqa: F811
     assert not any(re.search(r"\d", note) for whole in seen for note in notes(whole))
 
 
-@pytest.mark.parametrize("most", [2, 3, 7, 132, 900])
-def test_the_bar_can_take_more_readings_than_expected(most):
-    files = tuple(VideoFile(Path(f"/{n}.mkv"), "", 1, n) for n in range(2))
-    whole = Whole((files,), (False,), most=most, left=0)
-    for _ in range(3 * most):
-        after = whole.read()
+def test_the_bar_can_take_more_readings_than_expected():
+    whole = Whole((files_of(2),), (False,)).start(dict.fromkeys(f"/{n}.mkv" for n in range(2)))
+    for kind in ("subtitles", "screen", "spoken") * 30:
+        after = whole.read(kind)
         assert whole.at_bar <= after.at_bar <= 0.95
         whole = after
+
+
+# --- how fast it goes, on machines where the kinds of reading take very different times
+
+MAC = {"subtitles": 0.5, "screen": 10, "spoken": 50}
+SLOW_DRIVE = {"subtitles": 60, "screen": 70, "spoken": 90}  # each reading waits for the network
+SLOW_PICTURE = {"subtitles": 1, "screen": 200, "spoken": 60}
+VERY_SLOW_SUBTITLES = {"subtitles": 15, "screen": 10, "spoken": 50 / 30}  # as far as measurements can go
+
+
+def files_of(many, start=0):
+    return tuple(VideoFile(Path(f"/{n}.mkv"), "", 1, n) for n in range(start, start + many))
+
+
+def play(weights, *groups):
+    """Go through whole groups. Each is (files, how many have no dialogue, how many need their screen read, and how many of
+    those without dialogue are listened to). Returns every state with the seconds that were spent."""
+    start, sets = 0, []
+    for many, *_ in groups:
+        sets.append(files_of(many, start))
+        start += many
+    whole = Whole(tuple(sets), (False,) * len(sets), weights=weights).start({f.key: None for files in sets for f in files})
+    seen, spent, clues = [(0, whole)], 0, {}
+    for files, (_, silent, *_) in zip(sets, groups):
+        for number, file in enumerate(files):
+            spent += weights["subtitles"]
+            whole = whole.read("subtitles")
+            seen.append((spent, whole))
+            clues[file.key] = FileClues(1.0, "" if number < silent else "talk", None)
+    whole = whole.at(start).know(clues)
+    for place, (files, (_, _, screen, spoken)) in enumerate(zip(sets, groups)):
+        whole = whole.enter(place)
+        seen.append((spent, whole))
+        for part, todo in (("screen", files[:screen]), ("spoken", files[:spoken])):
+            whole = whole.begin(part, todo)
+            seen.append((spent, whole))
+            for done in range(1, len(todo) + 1):
+                spent += weights[part]
+                whole = whole.at(done)
+                seen.append((spent, whole))
+        whole = whole.begin(COMPARE)
+        seen.append((spent, whole))
+    check([whole for _, whole in seen])
+    return seen
+
+
+ALL = [MAC, SLOW_DRIVE, SLOW_PICTURE, VERY_SLOW_SUBTITLES]
+
+
+@pytest.mark.parametrize("weights", ALL)
+@pytest.mark.parametrize("groups", [
+    [(44, 0, 44, 0)], [(44, 44, 44, 44)], [(44, 1, 44, 1)], [(44, 5, 44, 5)], [(44, 0, 1, 0)], [(44, 0, 0, 0)], [(44, 10, 44, 1)],
+    [(44, 44, 1, 1)], [(5, 1, 5, 1)], [(2, 1, 2, 1)], [(3, 3, 3, 3)], [(300, 20, 300, 20)],
+    [(10, 0, 10, 0), (10, 10, 10, 10), (10, 0, 0, 0), (10, 3, 5, 3)], [(20, 20, 0, 0), (2, 1, 2, 1)]])
+def test_it_never_goes_back_or_jumps(weights, groups):
+    play(weights, *groups)
+
+
+@pytest.mark.parametrize("weights", ALL)
+@pytest.mark.parametrize("silent", [0, 5, 44])
+def test_a_whole_season_ends_with_a_full_bar(weights, silent):
+    assert play(weights, (44, silent, 44, silent))[-1][1].at_bar > 0.94
+
+
+def test_quick_subtitles_get_only_a_small_piece():
+    for spent, whole in play(MAC, (44, 0, 44, 0)):
+        if whole.place < 0:
+            assert whole.at_bar < 0.09
+
+
+@pytest.mark.parametrize("weights, off", [(MAC, 0.06), (SLOW_DRIVE, 0.2), (SLOW_PICTURE, 0.12)])
+@pytest.mark.parametrize("silent", [0, 5, 44])
+def test_it_is_about_as_far_as_the_time_spent(weights, off, silent):
+    seen = play(weights, (44, silent, 44, silent))
+    end = seen[-1][0]
+    assert max(abs((whole.at_bar - 0.02) / 0.93 - spent / end) for spent, whole in seen) < off
+
+
+def test_the_weights_stay_the_same_during_a_match(world):  # noqa: F811
+    add(world, S4, *(None,) * 12)
+    assert len({tuple(sorted((kind, whole.weights[kind]) for kind in MAC)) for whole in watch(world)}) == 1
 
 
 # --- a show from Fix names
@@ -217,7 +309,7 @@ def test_when_much_less_is_needed_than_expected_the_bar_still_does_not_jump():
     files = tuple(VideoFile(Path(f"/{n}.mkv"), "", 1, n) for n in range(20))
     seen = [Whole((files,), (False,)).start({file.key: None for file in files})]
     for number in range(20):
-        seen.append(seen[-1].at(number).read())
+        seen.append(seen[-1].at(number).read("subtitles"))
     seen.append(seen[-1].know({file.key: FileClues(1.0, "talk", None) for file in files}).enter(0))
     seen.append(seen[-1].begin("screen", files[:1]))  # one file would fill all that is left of the bar
     seen.append(seen[-1].at(1).begin("spoken").begin(COMPARE))

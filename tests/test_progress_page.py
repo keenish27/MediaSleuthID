@@ -78,7 +78,7 @@ def test_home_leads_to_the_show_and_says_what_is_done(running):
 
 
 def test_loading_again_or_without_auto_refresh_shows_the_same_bar(running):
-    running.show(running.whole.at(1).read())
+    running.show(running.whole.at(1).read("subtitles"))
     bars = {re.search(r"<progress [^>]*>", running.get(path).text)[0]
             for path in (running.batch, running.batch, running.batch + "&still=1", "/", "/?still=1")}
     assert len(bars) == 1

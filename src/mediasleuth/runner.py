@@ -20,6 +20,7 @@ from .names import parse_folder_name
 from .naming import name_key
 from .picture import read_screen as read_video_screen
 from .reading import STILL_COPYING, add_reading, file_name
+from .reading_times import timed, weights
 from .review import is_movie, title_id
 from .scan import InputUnavailable, find_growing as find_growing_files, scan_input
 from .show_run import COMPARE, ShowRun, Whole
@@ -292,10 +293,10 @@ class Runner:
         self._store = store
         self._make_tmdb = make_tmdb
         self._make_source = make_source
-        self._read_clues = read_clues
+        self._read_clues = timed(store, "subtitles", read_clues)
         self._find_growing = find_growing
-        self._read_screen = read_screen
-        self._read_speech = read_speech
+        self._read_screen = timed(store, "screen", read_screen)
+        self._read_speech = read_speech and timed(store, "spoken", read_speech)
         self._lock = threading.Lock()
         self._busy = busy or threading.Lock()
         self._thread: threading.Thread | None = None
@@ -460,7 +461,7 @@ class Runner:
             self._fetch_all(batch_id, [g for g in groups if g.kind == "tv"], tmdb, downloads, log)
         else:
             self.whole = Whole(tuple(group.files for group in groups), tuple(group.kind == "movie" for group in groups),
-                               bool(self._read_speech) and self._store.get_setting("use_speech") != "0")
+                               bool(self._read_speech) and self._store.get_setting("use_speech") != "0", weights=weights(self._store))
             clues = self._read_all(batch_id, [f for g in groups for f in g.files], log)
             for place, group in enumerate(groups):
                 self.whole = self.whole.enter(place)
@@ -502,7 +503,7 @@ class Runner:
                 self._store.save_clues(file, found)
                 log(f"{name}: {found.problem or 'read subtitles'} "
                     f"({time.monotonic() - started:.1f} seconds)")
-                self.whole = self.whole.read()
+                self.whole = self.whole.read("subtitles")
             clues[file.key] = found
         self._progress(batch_id, len(files), len(files), "Comparing dialogue")
         self.whole = self.whole.know(clues)
