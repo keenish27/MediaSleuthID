@@ -88,10 +88,10 @@ def test_the_strip_says_which_answer_is_missing():
     assert shown.note == "2 more need an answer on their card. Matching moves nothing."
 
 
-def test_the_strip_shows_progress():
+def test_the_strip_says_what_is_done():
     shown = opening(State(**QUIET, batch=1, matching=(2, 7), doing="Reading D1/a.mkv"))[0]
     assert (shown.now, shown.note, shown.progress) == (
-        "File 3 of 7", "Reading the length and subtitles of a.mkv.", (2, 7))
+        "Reading subtitles", "Reading the length and subtitles of a.mkv.", None)
 
 
 def test_tmdb_that_is_down_is_not_called_a_missing_season():
@@ -302,7 +302,7 @@ def test_progress_shows_on_home_and_on_the_cards(site):  # noqa: F811
     site.store.set_progress(batch, 0, 2, f"Reading {DISC}/a.mkv")
     page = site.get("/").text
     found = cards(page)
-    assert "Season 4: file 1 of 2" in words(page) and 'http-equiv="refresh" content="5"' in page
+    assert "Season 4: reading subtitles" in words(page) and 'http-equiv="refresh" content="5"' in page
     assert "Matching now" in found["Atlantic Lighthouses, Season 4"]
     assert "Waiting its turn." in found["Atlantic Lighthouses, Season 3"]
     assert 'action="/go"' not in page and 'http-equiv="refresh"' not in site.get("/?still=1").text
@@ -325,10 +325,10 @@ def test_one_file_says_what_is_done_with_it(site, label, says):  # noqa: F811
     title, card = next((name, text) for name, text in cards(page).items() if "Atlantic" not in name)
     assert f"Matching {title}" in words(re.search(r"<h1>.*?</h1>", page)[0])
     assert "Matching now" in card and says in card
-    assert "<progress" not in page and ": 1 file" in words(page) and "1 of 1" not in words(page)
+    assert "<progress" not in page and "1 of 1" not in words(page)
     assert "stay in this list until you approve their new names" in words(page)
     details = site.get(f"/batch/{batch}?watching=1").text
-    assert "<progress" not in details and ": 1 file" in words(details)
+    assert "<progress" not in details
     assert f"Matching {title}" in words(re.search(r"<h1>.*?</h1>", details)[0]) and says in words(details)
     assert "NIGHT_MOVIE" in details.partition('class="poster"')[2][:200] and "Atlantic" not in details
 
@@ -339,10 +339,10 @@ def test_details_show_everything_in_a_large_match(site):  # noqa: F811
     batch = site.store.start_batch()
     site.store.set_progress(batch, 0, 2, f"Reading {DISC}/a.mkv")
     page = words(site.get(f"/batch/{batch}?watching=1"))
-    assert "Matching Atlantic Lighthouses, Season 4" in page and "Season 4: file 1 of 2" in page
-    for path in ("/", f"/batch/{batch}?watching=1"):  # the pages and their titles count alike
+    assert "Matching Atlantic Lighthouses, Season 4" in page and "Season 4: reading subtitles" in page
+    for path in ("/", f"/batch/{batch}?watching=1"):  # the pages and their titles say the same
         shown = words(site.get(path))
-        assert "Season 4: file 1 of 2" in shown and "1/2 MediaSleuthID: Atlantic Lighthouses, Season 4" in shown and "0 of 2" not in shown
+        assert "Season 4: reading subtitles" in shown and "Matching · MediaSleuthID: Atlantic Lighthouses, Season 4" in shown and "0 of 2" not in shown
     assert "Atlantic Lighthouses, Season 3 Waiting its turn." in page and "Season 4 Matching now" in page
 
 
@@ -362,7 +362,7 @@ def test_a_card_with_more_files_says_which_one(site, label, says):  # noqa: F811
     site.use_input(f"{DISC}/a.mkv", f"{DISC}/b.mkv")
     site.store.set_progress(site.store.start_batch(), 1, 2, label.format(f"{DISC}/b.mkv"))
     page = site.get("/").text
-    assert says in cards(page)["Atlantic Lighthouses, Season 4"] and "<progress" in page
+    assert says in cards(page)["Atlantic Lighthouses, Season 4"]
 
 
 def test_files_left_out_of_the_running_match_are_not_called_waiting(site):  # noqa: F811
@@ -614,7 +614,7 @@ def test_a_step_that_names_no_file_still_says_which_show(site):  # noqa: F811
     site.runner.now = {str(site.data / "Input" / DISC / "a.mkv")}
     for path in ("/", f"/batch/{batch}?watching=1"):
         page = site.get(path).text
-        assert "Matching Atlantic Lighthouses, Season 4" in words(page) and "Season 4: subtitles 3 of 22" in words(page)
+        assert "Matching Atlantic Lighthouses, Season 4" in words(page) and "Season 4: comparing, and getting subtitles if needed" in words(page)
         assert "Matching now Downloading subtitles for S04E03." in words(page) and "Season 3 Waiting its turn." in words(page)
 
 
@@ -650,7 +650,7 @@ def test_the_strip_leads_to_the_card(site):  # noqa: F811
     site.store.set_progress(batch, 0, 1, f"Listening to {DISC}/a.mkv")
     for path in ("/", f"/batch/{batch}?watching=1"):
         page = site.get(path).text
-        assert re.search(r'<a class="about" href="#working">.*?Season.4.*?</a>: 1 file', page), path
+        assert re.search(r'<a class="about" href="#working">.*?Season.4.*?</a>: listening to what is said', page), path
         assert page.count('id="working"') == page.count('class="glass"') == 1 and " waits" in page
         assert words(page).count("This can take a few minutes.") == 1  # in the strip, not on the card too
 
@@ -660,15 +660,7 @@ def test_names_that_are_checked_have_no_card_to_lead_to(site):  # noqa: F811
     batch = site.store.start_batch()
     site.store.set_progress(batch, 0, 2, "Reading a.mkv")
     page = site.get(f"/batch/{batch}?watching=1&names=1").text
-    assert "#working" not in page and "Night Show: file 1 of 2" in words(page)
-
-
-def test_the_bar_is_never_empty_nor_full_too_early(site):  # noqa: F811
-    site.use_input(f"{DISC}/a.mkv", f"{DISC}/b.mkv")
-    batch = site.store.start_batch()
-    for done, value in ((0, 1), (1, 3), (2, 4)):
-        site.store.set_progress(batch, done, 2, "Comparing clues")
-        assert f'value="{value}" max="4"' in site.get(f"/batch/{batch}?watching=1").text
+    assert "#working" not in page and "Night Show: reading subtitles" in words(page)
 
 
 def test_a_narrow_screen_says_what_is_being_done():

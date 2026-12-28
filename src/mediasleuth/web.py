@@ -44,7 +44,7 @@ from .review import CHOICE, Item, decided_by, evidence_of, is_movie, kind_of, si
 from .review_pages import WAIT_FOR_KEPT_S, add_review_pages
 from .runner import LIMIT_REACHED, Group, Runner, build_groups, leave_alone, movie_mark, not_alone
 from .scan import VIDEO_EXTENSIONS, InputUnavailable, scan_input
-from .show_run import ShowRun, Whole
+from .show_run import Part, ShowRun, Whole
 from .settings_pages import add_settings_pages
 from .server import Server, host_allowed
 from .setup_pages import add_setup_pages
@@ -421,8 +421,6 @@ def create_app(data_dir: Path, runner: Runner | None = None,
 
     def whole_of(batch: dict) -> Whole | None:
         """How far the running matching is. None in the moment before the app knows its files."""
-        if run := show_run(batch):
-            return run.whole
         return runner.whole if batch["status"] == "running" and batch["id"] == store.latest_batch_id() else None
 
     def movie_named(folder: str) -> str:
@@ -752,8 +750,13 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         about, cards = being_matched(batch, names) if running else ("", [])
         about = run.name if run else about
         whole = whole_of(batch)
-        now = sentence(whole.text) if whole else matching_now(batch["done"], batch["total"], batch["label"])
-        return page(request, "batch.html", run=run, whole=whole, about=about, cards=cards, batch=batch, when=when(batch["started_at"]), running=running, still=still, names=names,
+
+        def parts_of(card: Job) -> list[Part]:
+            """The parts of the show on this card, if the app knows them."""
+            group = whole.group_of([file.path for file in card.files]) if whole and card.busy else None
+            return [] if group is None else whole.parts(group)
+        now = sentence(whole.text) if whole else matching_now(batch["label"])
+        return page(request, "batch.html", run=run, whole=whole, parts_of=parts_of, about=about, cards=cards, batch=batch, when=when(batch["started_at"]), running=running, still=still, names=names,
                     matching_now=after_name(now) if about else now, doing_now=doing_now(batch["label"]),
                     finished=watching and batch["status"] == "done" and saved,
                     entries=[] if running or watching else [_entry(e) for e in saved],

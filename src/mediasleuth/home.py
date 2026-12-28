@@ -14,7 +14,7 @@ from .names import guesses_from, parse_folder_name
 from .reading import file_name
 from .review import CHOICE, Item
 from .runner import Group
-from .show_run import Whole
+from .show_run import COMPARE, PARTS, Whole
 
 _CD = re.compile(r"\s*\bcd\s*\d$", re.IGNORECASE)
 _PART = re.compile(r" - pt\d+$")
@@ -43,7 +43,7 @@ class Opening:
     progress: tuple[int, int] | None = None
     about: str = ""  # the show or movie that `now` is about, which has a card on the page
     card: bool = True  # unless this is False
-    tab: str = ""  # what the browser tab starts with, if `progress` doesn't say it
+    tab: str = ""  # what the browser tab starts with, instead of `progress`
 
 
 @dataclass(frozen=True)
@@ -117,12 +117,13 @@ def opening(state: State) -> tuple[Opening, list[Line]]:
     return found[0][0], [line for _, line in found[1:] if line] + _notes(state)
 
 
-def matching_now(done: int, total: int, doing: str = "") -> str:
-    """How far a matching is with the show it is busy with. One file has no count: it would say 1 of 1 from the start."""
-    if doing.startswith("Downloading"):  # these count episodes, not files
-        return "Getting subtitles" if total <= 1 else f"Subtitles {min(done + 1, total)} of {total}"
-    return ("Matching has started" if not total else "Matching 1 file" if total == 1 else
-            f"File {min(done + 1, total)} of {total}")
+def matching_now(label: str) -> str:
+    """What a matching does, by the runner's label. There is no count: it starts again in each part, and on its own that looks
+    as if work was lost."""
+    said = {"Reading": "subtitles", "Reading on-screen text in": "screen", "Listening to": "spoken", "Downloading": COMPARE,
+            "Comparing": COMPARE}
+    return next((sentence(PARTS[said[start]][3]) for start in sorted(said, key=len, reverse=True) if label.startswith(start)),
+                "Matching has started")
 
 
 def sentence(text: str) -> str:
@@ -131,7 +132,6 @@ def sentence(text: str) -> str:
 
 def after_name(now: str) -> str:
     """What `matching_now` says, to go on after the name of the show and a colon."""
-    now = now.removeprefix("Matching ") if now.startswith("Matching 1 ") else now
     return now[:1].lower() + now[1:]
 
 
@@ -156,12 +156,11 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
                       progress=s.whole and s.whole.bar, about=s.names, card=False, tab=s.whole.tab if s.whole else ""), Line(
             f"The app is matching {s.names} for Fix names.", see)
     elif s.matching:
-        done, total = s.matching
         see = Action("See details", f"/batch/{s.batch}?watching=1")
         yield Opening("Matching files", "You can leave this page, and the app carries on. Files stay in this list until you "
-                      "approve their new names.", "c", sentence(s.whole.text) if s.whole else matching_now(done, total, s.doing),
+                      "approve their new names.", "c", sentence(s.whole.text) if s.whole else matching_now(s.doing),
                       doing_now(s.doing), None, (see,), tab=s.whole.tab if s.whole else "",
-                      progress=s.whole.bar if s.whole else None if total == 1 else s.matching), Line("The app is matching files.", see)
+                      progress=s.whole.bar if s.whole else None), Line("The app is matching files.", see)
     if s.moving:
         see = Action("See details", "/moves")
         yield Opening("Moving files", "Every copy is checked before the original is removed.", "c",

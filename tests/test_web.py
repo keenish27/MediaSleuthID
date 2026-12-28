@@ -383,7 +383,7 @@ def test_running_batch_shows_progress_and_refreshes(site):
     site.store.set_progress(batch, 3, 15, "Reading D1_t00.mkv")
     page = site.get(f"/batch/{batch}").text
     assert 'http-equiv="refresh" content="5"' in page and "subtitles of D1_t00.mkv" in page
-    assert "File 4 of 15" in page
+    assert "Reading subtitles" in page
 
 
 @pytest.mark.parametrize("status,text", [("interrupted", "Matching was interrupted"), ("failed", "Can't reach")])

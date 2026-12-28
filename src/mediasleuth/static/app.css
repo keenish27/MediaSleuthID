@@ -253,22 +253,20 @@ td.on,td.on .fo{white-space:normal!important;min-width:0}td.on{overflow-wrap:any
 .btn.danger{gap:8px;color:var(--bad);border-color:var(--bad);--tint:transparent;--ko:var(--card)}.btn.danger .ic{flex:none;width:20px;height:20px}.btn.danger:hover,.btn.danger.sure2{background:#b3261e;border-color:#b3261e;color:#fff;--ko:#b3261e}.btn.danger.sure2:hover{background:#8c1a13;border-color:#8c1a13;--ko:#8c1a13}
 [data-look="paperback"] .btn.danger{background:none}[data-look="paperback"] .btn.danger:hover,[data-look="paperback"] .btn.danger.sure2{--bb:#b3261e;--bl:#b3261e}[data-look="paperback"] .btn.danger.sure2:hover{--bb:#8c1a13;--bl:#8c1a13}
 #replaced~.msg{padding-inline:0;margin:12px 0 18px}#replaced~.msg ul{margin:8px 0 14px;padding:0;list-style:none;font-weight:600;overflow-wrap:anywhere}
-/* Fix names: one card for the whole show, with the picture of the file it is busy with, the steps and the seasons */
+/* Fix names: one card for the whole show, with the picture of the file it is busy with, and the parts of the matching */
 .job.runcard{grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px 28px;padding:22px 24px;align-items:center}
 .job.runcard .poster img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}.job.runcard .poster{align-self:center;grid-row:auto}
 .job.runcard .poster{width:100%}.job.runcard h3{font-size:30px;line-height:1.15}.nowf{margin-top:2px;min-height:3em;overflow-wrap:anywhere}
-[data-look="paperback"] .job.runcard{padding:28px 32px}.runparts{grid-column:1/-1;min-width:0}
-.runsteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.runsteps li{display:flex;gap:10px;align-items:center;min-width:0}.wt{display:grid;line-height:1.25}.wt>span{font-size:var(--t-small)}
-.dot{flex:none;width:38px;height:38px;display:grid;place-items:center;border:2px solid currentColor;border-radius:50%}.dot .ic{width:20px;height:20px}
-.runsteps .now .dot,.runsteps .done .dot{background:var(--ink);color:var(--ko,var(--panel));border-color:var(--ink)}
-.runsteps .now .dot{border-radius:9px;outline:2px solid var(--ink);outline-offset:3px}.runsteps .now .wt>span{font-weight:700}
-.runsteps :is(.next,.skipped) .dot{border-style:dashed}
-.runwhat{margin:18px 0 6px;font-weight:600}.runrows{border-top:1px solid var(--line)}
-.runrows li{display:grid;grid-template-columns:minmax(110px,max-content) minmax(0,1fr) 150px;gap:4px 18px;align-items:center;min-height:42px;border-bottom:1px solid var(--line)}
-.runrows li:last-child{border-bottom:0}.runrows b{font-weight:600}.runrows .now b,.runrows .now>span{font-weight:700}
-.runrows progress{height:10px;background:transparent;border:2px solid currentColor}.runrows progress::-webkit-progress-bar{background:transparent}.runrows progress::-webkit-progress-value{background:currentColor}.runrows progress::-moz-progress-bar{background:currentColor}
+[data-look="paperback"] .job.runcard{padding:28px 32px}
+.runparts{grid-column:1/-1;min-width:0;border-top:1px solid var(--line)}.job.withparts .runparts{margin-top:14px}
+.runparts li{display:grid;grid-template-columns:38px minmax(130px,190px) minmax(0,1fr);gap:0 14px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)}
+.runparts li:last-child{border-bottom:0}.runparts b{font-weight:600}.runparts .now :is(b,.says){font-weight:700}
+.dot{width:38px;height:38px;display:grid;place-items:center;border:2px solid currentColor;border-radius:50%}.dot .ic{width:20px;height:20px}
+.dash{width:14px;height:3px;background:currentColor}
+.runparts :is(.now,.done) .dot{background:var(--ink);color:var(--ko,var(--panel));border-color:var(--ink)}.runparts .now .dot{border-radius:9px}
+.runparts :is(.next,.skipped) .dot{border-style:dashed}
 .auto{margin-top:8px;font-size:var(--t-small);display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}.todo>.auto{color:var(--on-wall,inherit);margin:0 0 4px}.auto a{display:inline-flex;align-items:center;min-height:44px}
-@media (max-width:700px){.job.runcard{grid-template-columns:minmax(0,1fr)!important;padding:16px}.job.runcard h3{font-size:25px}
-.runsteps{grid-template-columns:1fr 1fr}.runrows li{grid-template-columns:minmax(0,1fr) auto;padding:8px 0}.runrows progress{grid-column:1/-1;grid-row:2}.runrows .nobar{display:none}
+@media (max-width:700px){.job.runcard{grid-template-columns:112px minmax(0,1fr)!important;gap:14px 16px;padding:16px}.job.runcard h3{font-size:23px}
+.runcard .tx{display:contents}.runcard .poster{grid-row:1/4!important}.runcard .tx>*{grid-column:2;margin:0}.runcard .tx>.nowf{grid-column:1/-1}.job.runcard{row-gap:4px}
+.runparts{margin-top:8px}.runparts li{grid-template-columns:38px minmax(0,1fr);padding:8px 0;min-height:62px}.dot{grid-row:1/3}.says{grid-column:2}
 [data-look="paperback"] .job.runcard{padding:24px 22px}}

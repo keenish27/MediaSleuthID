@@ -305,7 +305,7 @@ class Runner:
         self.now: Collection[str] = ()  # the files of the show it is busy with, or all movies
         self.names_in: Path | None = None  # the show's own folder that is matched, if not Input
         self.whole: Whole | None = None  # how far all of it is
-        self.show: ShowRun | None = None  # how far it is, if it matches a show's own folder
+        self.show: ShowRun | None = None  # the show, if it matches a show's own folder
         self.continues_at: float | None = None  # when waiting files run again by themselves
         store.mark_interrupted()
 
@@ -413,7 +413,7 @@ class Runner:
             show = replace(show, videos=tuple(f for f in show.videos if name_key(f.path) not in busy))
             files, unreadable = list(show.videos), list(show.unreadable)
             if files:
-                self.show = ShowRun.of(show, bool(self._read_speech) and self._store.get_setting("use_speech") != "0")
+                self.show = ShowRun.of(show)
         else:
             files = not_alone(scan_input(Path(folder), unreadable, self._store.get_setting("input_marker") or ""), self._store)
         log(f"Found {len(files)} video files in {folder}")
@@ -459,7 +459,7 @@ class Runner:
         if fetch_all:
             self._fetch_all(batch_id, [g for g in groups if g.kind == "tv"], tmdb, downloads, log)
         else:
-            self.whole = Whole(tuple(group.kind == "movie" for group in groups),
+            self.whole = Whole(tuple(group.files for group in groups), tuple(group.kind == "movie" for group in groups),
                                bool(self._read_speech) and self._store.get_setting("use_speech") != "0")
             clues = self._read_all(batch_id, [f for g in groups for f in g.files], log)
             for place, group in enumerate(groups):
@@ -471,37 +471,29 @@ class Runner:
         log("Finished")
 
     def _progress(self, batch_id: int, done: int, total: int, label: str) -> None:
-        if self.show:
-            self.show = self.show.at(done)
         if self.whole:
-            self.whole = self.whole.at(done, total)
+            self.whole = self.whole.at(done)
         self._store.set_progress(batch_id, done, total, label)
 
-    def _begin(self, step: str, files: Sequence[VideoFile] = ()) -> None:
-        if self.show:
-            self.show = self.show.begin(step, files)
+    def _begin(self, part: str, files: Sequence[VideoFile] = ()) -> None:
         if self.whole:
-            self.whole = self.whole.begin(step, len(files))
-
-    def _fetching(self, now: bool, got: int = 0) -> None:
-        if self.show:
-            self.show = self.show.fetching(now, got)
-        if self.whole:
-            self.whole = self.whole.fetching(now, got)
+            self.whole = self.whole.begin(part, files)
 
     def _read_all(self, batch_id: int, files: list[VideoFile], log) -> dict[str, FileClues]:
         self._store.set_progress(batch_id, 0, len(files), "Checking for files still being copied")
         growing = self._find_growing(files)
+        saved = {file.key: self._store.get_clues(file) for file in files}
+        copying = FileClues(None, "", f"Skipped: {STILL_COPYING}")
         clues = {}
-        self._begin("subtitles", files)
+        self.whole = self.whole.start({key: copying if key in growing else found for key, found in saved.items()})
         for number, file in enumerate(files):
             name = file_name(file)
             self._progress(batch_id, number, len(files), f"Reading {name}")
             if file.key in growing:
                 log(f"Skipped {name}: {STILL_COPYING}")
-                clues[file.key] = FileClues(None, "", f"Skipped: {STILL_COPYING}")
+                clues[file.key] = copying
                 continue
-            found = self._store.get_clues(file)
+            found = saved[file.key]
             if found:
                 log(f"{name}: unchanged, using saved subtitles")
             else:
@@ -510,8 +502,10 @@ class Runner:
                 self._store.save_clues(file, found)
                 log(f"{name}: {found.problem or 'read subtitles'} "
                     f"({time.monotonic() - started:.1f} seconds)")
+                self.whole = self.whole.read()
             clues[file.key] = found
         self._progress(batch_id, len(files), len(files), "Comparing dialogue")
+        self.whole = self.whole.know(clues)
         return clues
 
     def _match(self, batch_id: int, group: Group, clues: dict[str, FileClues], tmdb: Tmdb,
@@ -547,11 +541,9 @@ class Runner:
 
         def fetch(episode: Episode, another: bool = False) -> Reference | None:
             if not downloads.stopped:
-                self._fetching(True)
                 self._store.set_progress(batch_id, 0, 0, f"Downloading subtitles for {episode.code}")
             reference = downloads.fetch(group.tmdb_id, episode, another)
             if reference is not None:
-                self._fetching(True, got=1)
                 _warn_about_cut(episode, reference.srt, log)
             return reference
 
@@ -562,7 +554,6 @@ class Runner:
                                        group.show, whole_show,
                                        lambda episode: fetch(episode, another=True),
                                        downloads.without_others(group.tmdb_id, episodes))
-        self._fetching(False)
         self._store.set_progress(batch_id, len(group.files), len(group.files), "Comparing clues")
         for code in sorted(outcome.misfiled):
             log(f"{code}: some subtitles listed for it seem to belong to another episode, so they "
