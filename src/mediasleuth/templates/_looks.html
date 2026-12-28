@@ -1,0 +1,6 @@
+{# The three cards for picking a look. `back` is the page to stay on: settings or setup. #}
+{% macro picker(back) %}<ul class="looks">
+{% for look in looks %}{% set on = look.slug == kit.look.slug %}<li class="sheet look{% if on %} on{% endif %}"><span class="lookpic">{{ kit.preview(look) }}</span>
+<h3>{{ look.name }}</h3><p>{{ look.line }}</p>
+<div class="acts">{% if on %}<p class="inuse" role="status">{{ kit.icon("check") }}<strong>In use</strong></p>{% else %}<form method="post" action="/look"><input type="hidden" name="back" value="{{ back }}"><button class="btn" name="look" value="{{ look.slug }}" aria-label="Use {{ look.name }}">Use this look</button></form>{% endif %}</div></li>
+{% endfor %}</ul>{% endmacro %}

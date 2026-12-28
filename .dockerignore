@@ -1,0 +1,11 @@
+# only what the package needs; never data or keys
+*
+!src
+!tests
+!tools
+!docs
+!packaging
+!pyproject.toml
+!README.md
+**/__pycache__
+**/.DS_Store

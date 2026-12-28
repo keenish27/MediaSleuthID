@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_kit.html" import top, act with context %}
+{% set current = "Settings" if what == "logs" else "History" %}
+{% set back = "Logs" if what == "logs" else "History" %}
+{% macro title() %}{% if what == "clear" %}Clear history?{% else %}Clear logs?{% endif %}{% endmacro %}
+{% block title %}{{ title() }}{% endblock %}
+{% block page %}
+{% set go = not error %}
+{% call top(title()) %}{% if error %}<p class="lead">{{ error }}</p>{% endif %}{% endcall %}
+<form method="post" action="/{{ {"clear": "history/clear", "logs": "logs/clear"}[what] }}">
+{% call act("This can’t be undone" if go else "Nothing was cleared") %}<a class="btn second" href="/{{ back|lower }}">Back to {{ back }}</a>{% if error %}{% if "Fix names" in error %}<a class="btn main" href="/fix">Open Fix names</a>{% else %}<a class="btn main" href="/moves">Finish moving</a>{% endif %}{% else %}<button class="btn main danger sure2">{{ kit.icon("problem") }}{{ "Clear logs" if what == "logs" else "Clear history" }}</button>{% endif %}{% endcall %}
+</form>
+<div class="w ph2"><div class="sheet">
+{% if what == "clear" %}<p>This removes the list, the pictures saved from your files, and every Undo button. Moves and new names made so far can’t be undone here after that.</p><p>Your videos stay where they are, and the app still remembers which episodes you have approved.</p>
+{% else %}<p>This removes what the app wrote down while matching. Undo stays, and so do your matches and your videos.</p>
+{% endif %}
+</div></div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip, act, msg with context %}
+{% import "_keys.html" as keys with context %}
+{% set no_menu = true %}{% set body = "setup2" %}
+{% block title %}Setup: Keys{% endblock %}
+{% block page %}
+{% call strip("g") %}<h1>Add your keys</h1><p class="lead">TMDB is needed. OpenSubtitles is optional, but gives better matches. Both are free, and each gives you a key, a code that you paste here. Allow about 10 minutes if you don’t have accounts yet.</p>{% endcall %}
+<form method="post" action="/setup/keys" autocomplete="off"><button class="vh" tabindex="-1" aria-hidden="true">Save and test keys</button>
+{% set both = "tmdb_key" in entered and "os_key" in entered and not problems %}
+{% call act("Both keys are entered" if both else "Paste your keys below", "Step 3 of 3") %}<a class="btn second" href="/setup/folders">Back</a>{% if both %}<a class="btn main" href="/?ready=both">Finish setup</a>{% else %}<a class="btn second" href="/">{{ "Continue without it" if "tmdb_key" in entered and not problems else "Skip for now" }}</a><button class="btn main">{{ "Test again" if problems.down else "Save and test keys" }}</button>{% endif %}{% endcall %}
+{% if problems.down %}<div class="notes"><div class="w">{% if problems.down %}{% call msg("problem", focus=not (problems.tmdb or problems.os or problems.login or problems.ask)) %}<p><strong>{{ problems.down }} {{ "aren’t" if " and " in problems.down else "isn’t" }} answering, so {{ "the keys weren’t" if " and " in problems.down else "the key wasn’t" }} tested.</strong> What you entered is kept.</p><p class="acts"><a class="btn" href="/">Continue anyway</a></p>{% endcall %}{% endif %}</div></div>{% endif %}
+<section class="setup" aria-label="Keys"><div class="w ph2"><div class="pairs">{{ keys.tmdb(problems.tmdb) }}{{ keys.opensubtitles(problems.os, problems.login, problems.ask) }}</div>{% if both %}<p class="acts"><button class="btn">Save and test a new key</button></p>{% endif %}{{ keys.promise() }}</div></section>
+</form>
+{% endblock %}

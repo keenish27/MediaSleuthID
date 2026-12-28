@@ -1,0 +1,165 @@
+"""Fix names: what the pages say and offer in the new looks."""
+
+import re
+
+import pytest
+
+from helpers import words
+from mediasleuth import mover
+from test_fix_pages import SHOW, episode, fix, half_done, named  # noqa: F401
+from test_web import site  # noqa: F401
+
+
+def bar(page):
+    return page.split('id="bar"')[1].split("</form>")[0]
+
+
+def test_fix_names_starts_with_one_button(fix):  # noqa: F811
+    fix.store.set_setting("names_dir", "")
+    page = fix.page()
+    main = page.split("<main")[1].split("</main>")[0]
+    assert re.findall(r'class="btn main"[^>]*>([^<]*)', main) == ["Choose a show’s folder"]
+    assert "Nothing is renamed until you approve it." in words(page) and "<table" not in page
+
+
+def test_a_folder_that_is_not_matched_yet_says_so(fix):  # noqa: F811
+    fix.put(named("S04E01"))
+    fix.put(named("S04E02"))
+    text = words(fix.page())
+    assert "The app hasn't looked at 2 files yet" in text and "they may be wrong" in text
+    assert "Match 2 files" in words(bar(fix.page())) and "Matching changes nothing in this folder." in text
+
+
+def test_sections_come_in_order_and_empty_ones_are_left_out(fix):  # noqa: F811
+    fix.swap()
+    text = words(fix.page())
+    assert "Names to fix (2)" in text and "Unsure (" not in text and "written differently" not in text
+    fix.add(named("S03E01"), "S03E01")
+    fix.add("Season 03/x.mkv")
+    fix.add("Season 03/s03e02.mkv", "S03E02")
+    fix.put("Featurettes/Bloopers.mkv")
+    text = words(fix.page())
+    places = [text.index(part) for part in ("Names to fix (2)", "Unsure (1)", "written differently (1)",
+                                            "Already right (1)", "Left alone (1)")]
+    assert places == sorted(places)
+    assert "New name: Atlantic Lighthouses - S03E02 - Older 2.mkv" in text
+
+
+def test_linked_files_say_so_on_each_row(fix):  # noqa: F811
+    fix.add(named("S04E01"), "S04E02")
+    fix.add(named("S04E02"), "S04E01", "likely")
+    fix.add("Season 03/a.mkv", "S03E01")
+    page = fix.page()
+    [group] = re.findall(r'<tbody class="lk2">.*?</tbody>', page, re.S)
+    text = words(group)
+    assert text.count("These 2 files have each other's names, so include both or neither.") == 2
+    assert group.count('type="checkbox"') == 2 and "a.mkv" not in group and "<th" not in group
+
+
+def test_no_word_about_linked_files_without_any(fix):  # noqa: F811
+    fix.add("Season 03/a.mkv", "S03E01")
+    assert "each other's names" not in words(fix.page()) and "lk2" not in fix.page()
+
+
+def test_strip_counts_and_leads_to_the_new_names(fix):  # noqa: F811
+    fix.swap()
+    text = words(bar(fix.page()))
+    assert "of 2 files selected" in text and "Nothing is renamed yet." in text and "Next: see new names" in text
+
+
+def test_the_reason_has_its_number_here_too(fix):  # noqa: F811
+    from mediasleuth.models import Clue
+    from dataclasses import replace
+    id = fix.add("Season 03/a.mkv", "S03E01", "likely")
+    [row] = fix.store.review_rows()
+    fix.store.save_review(0, row.group, [row.file], [replace(row.result, clues=(
+        Clue("summary", "S03E01", "67% of the summary's words are spoken", False),))])
+    for page in (fix.page(), fix.page(f"/fix?open={id}")):
+        assert "67% of the words in this episode's summary are spoken." in words(page)
+
+
+def test_edit_match_opens_a_page_with_only_that_file(fix):  # noqa: F811
+    first, _ = fix.swap()
+    assert "Edit match" in fix.page()
+    page = fix.send("/fix/open", fix.form(), open=first).html
+    assert f'action="/fix/{first}/pick"' in page and "Save match" in bar(page) and "Back to Fix names" in bar(page)
+    assert "Is this S04E02 Title 2?" in words(page) and named("S04E02").split("/")[-1] not in words(page)
+    assert f'href="/fix#file-{first}"' in page and "It's a movie" not in words(page)
+
+
+def test_match_again_keeps_what_was_selected(fix):  # noqa: F811
+    first, second = fix.swap()
+    fix.site.app.state.runner.start = lambda **_: None  # a new match may start with other ticks
+    fix.send("/fix/match", fix.form(untick={first}))
+    assert {row.id: row.ticked for row in fix.store.review_rows()}[first] is False
+
+
+def test_unfinished_work_hides_the_rest(fix):  # noqa: F811
+    half_done(fix)
+    page = fix.page()
+    assert "2 files are only partly renamed" in words(page) and "Put the old names back" in page
+    assert "Has a temporary name" in page
+    assert "Names to fix" not in page and "Match again" not in page and "Choose another show" not in page
+
+
+def test_everything_right_says_so(fix):  # noqa: F811
+    fix.add(named("S04E01"), "S04E01")
+    fix.add(named("S04E02"), "S04E02")
+    text = words(fix.page())
+    assert "Everyone is who they say they are." in text and "All 2 names match what the app found" in text
+    assert "Next:" not in fix.page()
+    fix.add("Season 04/x.mkv")
+    assert "Everyone is who" not in words(fix.page())
+
+
+def test_not_everything_is_right_while_a_video_is_unmatched(fix):  # noqa: F811
+    fix.add(named("S04E01"), "S04E01")
+    fix.put(named("S04E02"))
+    text = words(fix.page())
+    assert "Everyone is who" not in text and "The app hasn't looked at 1 file yet" in text
+
+
+def test_undo_all_after_renaming(fix):  # noqa: F811
+    fix.swap()
+    before = fix.files()
+    done = fix.approve(fix.check())
+    text = words(done)
+    assert "Done. 2 files renamed" in text and "Undo this rename" in text and f"Back to {SHOW}" in text
+    assert "S04E01 - Title 1" in text and "S04E02 - Title 2" in text
+    fix.send("/history/undo-names", {"set": re.findall(r'name="set" value="(\d+)"', done.html)})
+    assert fix.files() == before
+    assert "2 files renamed" not in words(fix.page()) and "Names to fix (2)" in words(fix.page())
+
+
+def test_renamed_page_is_shown_once(fix):  # noqa: F811
+    fix.swap()
+    fix.approve(fix.check())
+    assert "Everyone is who they say they are." in words(fix.page())
+
+
+def test_protected_folder_has_nothing_to_select(fix):  # noqa: F811
+    first, _ = fix.swap()
+    (fix.site.data / mover.PROTECTED_LIST).write_text(f"{fix.root}\n")
+    page = fix.page()
+    assert 'name="tick"' not in page and "Next:" not in page and "This folder is protected" in page
+    fix.send("/fix/open", fix.form(html=page), open=first)
+    assert all(row.ticked is None for row in fix.store.review_rows())
+
+
+def test_check_page_says_selected_and_leads_to_the_file_in_the_way(fix):  # noqa: F811
+    ids = fix.ring()
+    fix.add("Season 03/a.mkv", "S03E01")
+    page = fix.check(untick={ids[2]}).html
+    assert "Select it too, or choose its episode first." in page and "Tick" not in page
+    assert f'href="/fix?open={ids[2]}"' in page
+    fix.add("Season 03/b.mkv", "S03E01")
+    assert "Another selected file would get the same name" in fix.check().html
+
+
+@pytest.mark.parametrize("status, says", [("working", "Renaming was interrupted"),
+                                          ("waiting", "2 files are waiting to be renamed")])
+def test_other_unfinished_states_have_their_title(fix, status, says):  # noqa: F811
+    half_done(fix)
+    fix.store.update_fix(fix.store.fix_sets()[0].id, status)
+    fix.site.app.state.fixes.paused = ""
+    assert says in words(fix.page())

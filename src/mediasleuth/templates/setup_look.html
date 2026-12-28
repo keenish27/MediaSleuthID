@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip, act with context %}
+{% from "_looks.html" import picker with context %}
+{% set no_menu = true %}{% set body = "setup1" %}
+{% block title %}Setup: Look{% endblock %}
+{% block page %}
+{% call strip("a") %}<h1>Which episode is D1_t00.mkv?</h1><p class="lead">Copying a disc gives you files with names like that. MediaSleuthID looks inside each one for clues, works out which episode or movie it is, and shows you how sure it is. Nothing moves until you approve it.</p>{% endcall %}
+{% call act("Choose a look, or keep this one", "Step 1 of 3") %}{% if again %}<a class="btn second" href="/settings">Back to Settings</a>{% endif %}<a class="btn main" href="/setup/folders">Continue</a>{% endcall %}
+<section class="setup" aria-labelledby="pick"><div class="w ph2"><h2 id="pick">First, choose a look</h2><p class="note">Everything works the same in each. You can change it any time in Settings.</p>{{ picker("setup") }}</div></section>
+{% endblock %}

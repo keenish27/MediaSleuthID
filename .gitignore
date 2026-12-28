@@ -1,0 +1,9 @@
+data/
+!umbrel/mediasleuth-id/data/
+.venv/
+__pycache__/
+.DS_Store
+.claude/settings.local.json
+*.egg-info/
+CLAUDE.local.md
+.pytest_cache/

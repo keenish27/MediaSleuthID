@@ -1,0 +1,26 @@
+{# Shared pieces of the pages. Import with context, because they draw with `kit`. #}
+{# The slim header with a wide drawing: `scene` is one of the band- drawings. #}
+{% macro strip(scene) %}<div class="rtop slim b-{{ scene }}"><div class="art">{{ kit.art("band-" ~ scene, 1100, 340) }}</div><div class="w"><div class="say">{{ caller() }}</div>{{ varargs[0] if varargs }}</div></div>{% endmacro %}
+{# The low header of the working pages. Without `art` it is only words. #}
+{% macro top(title, steps="", art="") %}{% set sizes = {"night-shift": (640, 304), "case-board": (460, 290), "paperback": (520, 310)} %}{% set wide = {"top-f": (520, 290), "top-fix": (540, 290), "top-hist": (520, 300)} %}{% set size = wide.get(art, sizes[kit.look.slug]) if kit.look.slug == "case-board" else sizes[kit.look.slug] %}
+<div class="rtop{{ "" if art else " calm" }}"><div class="w">{% if art %}<div class="art">{% if kit.look.slug == "night-shift" and art == "review-top" %}<span class="beam"></span>{% endif %}{{ kit.art(art, *size) }}</div>{% endif %}<div class="say"><h1>{{ title }}</h1>{{ caller() if caller }}</div>{{ steps }}</div></div>{% endmacro %}
+{# The action strip under the header: what is happening now, and the next step. `progress` is (done, total). #}
+{% macro act(now, note="", progress=none) %}<div class="bar" id="bar"><div class="w"><div class="now1" role="status"><b>{{ now }}</b>{% if note %}<span>{{ note }}</span>{% endif %}{% if progress %}{# The one being worked on counts for half, so that the bar is never empty, nor full too early. #}<progress {% if progress[1] %}value="{{ [progress[0] * 2 + 1, progress[1] * 2]|min }}" max="{{ progress[1] * 2 }}"{% endif %} aria-label="Progress"></progress>{% endif %}</div><div class="acts">{{ caller() if caller }}</div></div></div>{% endmacro %}
+{# What the strip says about one show or movie. The name leads to its card, if that is on the page. #}
+{% macro of_show(about, now, on_page=true) %}{% if about %}{% if on_page %}<a class="about" href="#working">{{ kit.name(about) }}</a>{% else %}<bdi class="about">{{ kit.name(about) }}</bdi>{% endif %}: {{ now }}{% else %}{{ now }}{% endif %}{% endmacro %}
+{# On the picture of the card that is being matched. #}
+{% macro glass() %}<span class="glass" aria-hidden="true">{{ kit.icon("match") }}</span>{% endmacro %}
+{# kind: done, note or problem. A problem answers a button, so it takes the focus. #}
+{% macro msg(kind, focus=true) %}<div class="msg m-{{ kind }}"{% if kind == "problem" and focus %} tabindex="-1" autofocus role="alert"{% elif kind == "done" %} role="status"{% endif %}>{{ kit.icon(kind) }}<div>{{ caller() }}</div></div>{% endmacro %}
+{# Which folder and file names the app can work with. #}
+{% macro naming(number="") %}{{ kit.tip("Names that help", [("Names that help", "Put each disc in a folder of its own, with the title in the folder’s name. The files inside can have any name."), ("TV disc", "Night Show S1 D1"), ("Movie", "Night Movie (1986)"), ("Movie file without a folder", "Night Movie (1986).mkv"), ("Hard to work out", "DISC_1, NEW_FOLDER or title_t00.mkv")], number) }}{% endmacro %}
+{% macro naming_table() %}<table class="t-good"><thead><tr><th scope="col">What you have</th><th scope="col">Good name</th><th scope="col">Hard to work out</th></tr></thead><tbody>
+{% for what, good, bad in (("TV disc", "Night Show S1 D1", "DISC_1"), ("Movie", "Night Movie (1986)", "NEW_FOLDER"), ("Movie file without a folder", "Night Movie (1986).mkv", "title_t00.mkv")) %}<tr><th scope="row">{{ what }}</th><td><b>{{ good }}</b></td><td>{{ bad }}</td></tr>{% endfor %}</tbody></table>{% endmacro %}
+{# After a reason that asks for something in Settings: the way there. Only OpenSubtitles stops downloads. #}
+{% macro to_keys(text) %}{% if text and "in Settings" in text %} <a href="/settings/opensubtitles">Open the OpenSubtitles setting</a>{% endif %}{% endmacro %}
+{# Where a poster or a picture from TMDB will be. #}
+{% macro plate(text) %}<span class="noart" aria-hidden="true"><b>{{ text }}</b></span>{% endmacro %}
+{% macro count(n, one, many="") %}{{ n }} {{ one if n == 1 else (many or one ~ "s") }}{% endmacro %}
+
+{# A picture from a file on the review list, or an icon if it has none. #}
+{% macro still(prefix, item) %}{% if item.row.result.duration_s %}<img src="{{ prefix }}/{{ item.id }}/frame/2.jpg?v={{ item.row.file.mtime_ns }}" alt="" width="320" height="180" loading="lazy">{% else %}<span class="noart">{{ kit.icon("file") }}</span>{% endif %}{% endmacro %}

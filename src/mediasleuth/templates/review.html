@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip, top, act, msg, still, count, to_keys with context %}
+{% set body = "review" ~ (" away" if away) %}
+{% block title %}Review matches{% endblock %}
+{% block page %}
+{% if not sections and not away %}
+{% call strip("e") %}<h1>Nothing to review</h1><p class="lead">When files have been matched, you approve them here.</p>{% endcall %}
+{% call act(error or "No files are waiting") %}<a class="btn main" href="/">Go to Home</a>{% endcall %}
+{{ notes() }}
+{% else %}
+{% call top("Review matches", kit.steps(2), "review-top") %}<p class="lead">Look at each match. Include the ones that are right.</p>{% endcall %}
+<form method="post" action="/review/check" class="pickf">
+{# The Enter key presses a form's first button. #}
+<button class="vh" tabindex="-1" aria-hidden="true"{% if away %} disabled{% endif %}>Next</button>
+{{ notes() }}
+<div class="w ph2">
+{% for section in sections %}{% set movies = section.group.kind == "movie" %}{% set folders = changes(section) %}{% set wrong = "Not movies?" if movies else "Wrong show or season?" %}
+<section class="sheet" aria-labelledby="show-{{ loop.index }}"><div class="gh2h"><h2 id="show-{{ loop.index }}">{{ section.title }}</h2>
+{% if folders|length == 1 %}<a href="/group/{{ folders[0]|urlencode }}">{{ wrong }}</a>{% elif folders %}<details class="wr"><summary>{{ kit.icon("chevron") }}{{ wrong }}</summary>{% for folder in folders %}<a href="/group/{{ folder|urlencode }}">{{ kit.name(folder) if folder else "Files not in a folder" }}</a> {% endfor %}</details>{% endif %}
+<p class="counts">{{ count(section["items"]|length, "file") }}: {% for kind, many in section.counts.items() %}<a href="#file-{{ (section["items"]|selectattr("kind", "equalto", kind)|first).id }}">{{ many }} {{ kind }}</a>{{ "" if loop.last else ", " }}{% endfor %}.</p></div>
+{% if section.counts["Needs subtitles"] and notices.get(section.title) %}{% call msg("note") %}<p><strong>Matching stopped before {{ count(section.counts["Needs subtitles"], "file was", "files were") }} settled.</strong> {{ notices.get(section.title)|said }}{{ to_keys(notices.get(section.title)) }}</p>{% endcall %}{% endif %}
+<table class="t2 cols"><thead><tr><th scope="col">Include</th><th scope="col"><span class="vh">Picture</span></th><th scope="col">File</th><th scope="col">Match</th><th scope="col">How sure, and why {{ kit.sure_tip(number=loop.index) }}</th><th scope="col"><span class="vh">Action</span></th></tr></thead><tbody>
+{% for item in section["items"] %}{% set can = item.kind in ("Strong", "Likely", "Your choice") %}{% set also = same.get(item.id) %}
+<tr id="file-{{ item.id }}"{% if not can %} class="off"{% elif also %} class="same"{% endif %}><td class="cb"><input type="hidden" name="row" value="{{ item.id }}"><input type="hidden" name="seen-{{ item.id }}" value="{{ item.seen }}">{% if can %}<label><input type="checkbox" name="tick" value="{{ item.id }}"{% if item.ticked %} checked{% endif %}{% if not item.can_tick %} disabled{% endif %} aria-label="Include {{ item.row.file.path.name }} as {{ item.choice }}, {{ item.kind }}"></label>{% endif %}</td>
+<td class="pc">{{ still("/review", item) }}</td><td class="fi"><b>{{ kit.name(item.row.file.path.name) }}</b> <span class="sub">{{ kit.name(item.row.file.folder) }}</span></td>
+<td class="ma">{% if can %}{{ answer(item, movies) }}{% elif item.guesses %}Best guess: {{ answer(item, movies) }}{% else %}No guess yet{% endif %} <span class="sub{{ " stays" if can }}">Not included, stays in Input</span>{% if also %}<span class="wrong">{{ kit.icon("needs-a-look") }}<span>Also chosen for {{ also|join(", ") }}</span></span>{% endif %}</td>
+<td class="hs">{{ kit.sure(item.kind) }} <span class="why2">{{ reason(item) }}{% for note in item.notes %} {{ note }}{% endfor %}</span></td>
+<td class="ac">{% set label = "Edit match" if can else "Choose movie" if movies else "Choose episode" %}<button class="btn" formaction="/review/open" name="open" value="{{ item.id }}" aria-label="{{ label }} for {{ item.row.file.path.name }}">{{ label }}</button></td></tr>
+{% endfor %}</tbody></table></section>
+{% endfor %}
+<div class="tail"><div class="again"><button class="btn" formaction="/review/again"{% if away %} disabled{% endif %}>Match again</button><p>Matches every file in your Input folder again, except where you chose the match yourself. It may use subtitle downloads.</p></div></div></div>
+{# Last in the page, so that its number can count the boxes above it. It is shown under the header. #}
+{% if away %}{% call act("Can’t open the Input folder, so these files can’t move now.", "Check that its drive is connected. Your matches and choices are saved.") %}<a class="btn second" href="/review">Try again</a><button class="btn main" disabled aria-describedby="off">Next: see new names</button><span class="vh" id="off">Off until the Input folder is back.</span>{% endcall %}
+{% else %}{% call act(picked, some) %}<button class="btn main"><span class="nph">Next: see new names</span><span class="ph">Next: new names (<span class="live"></span>)</span></button>{% endcall %}{% endif %}
+</form>{% endif %}
+{% endblock %}
+{% set picked %}<span class="live" data-n="{{ ticked }}"></span> of {{ count(total, "file") }} selected{% endset %}
+{% set some %}<span class="some">Check the ones that look right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
+{# The answer in words: `S01E02 Low Tide`, or `Moth (1995)` for a movie. #}
+{% macro answer(item, movies) %}{% if item.row.pick or not item.guesses %}<b>{{ item.choice }}</b>{% elif movies %}<b>{{ item.guesses[0].label }}</b>{% else %}<b>{{ item.guesses[0].code }}</b> {{ item.guesses[0].title }}{% endif %}{% endmacro %}
+{% macro notes() %}{% if error and sections or reopened and sections or (batch and batch.status == "running") or open_moves or gone or undone or speech %}<div class="notes"><div class="w">
+{% if error and sections %}{% call msg("problem") %}<p><strong>{{ error|said }}</strong> Nothing has moved.{% if finished_problem %} You can check it in <a href="/settings">Settings</a>.{% endif %}</p>{% endcall %}{% endif %}
+{% if reopened and sections %}{% call msg("note") %}<p>Check your selection, then press Next again.</p>{% endcall %}{% endif %}
+{% if batch and batch.status == "running" %}{% call msg("note") %}<p><strong>The app is still matching.</strong> More files may appear. <a href="/batch/{{ batch.id }}?watching=1">See progress</a></p>{% endcall %}{% endif %}
+{% if open_moves %}{% call msg("note") %}<p>{{ count(open_moves, "approved file") }} {{ "hasn’t" if open_moves == 1 else "haven’t" }} moved yet. <a href="/moves">Finish moving</a></p>{% endcall %}{% endif %}
+{% if gone %}{% call msg("note") %}<p><strong>{{ count(gone|length, "file is", "files are") }} no longer in Input:</strong> {{ gone|join(", ") }}. {{ "It was" if gone|length == 1 else "They were" }} moved, renamed or deleted outside the app.</p>{% endcall %}{% endif %}
+{% if undone %}{% call msg("note") %}<p>You undid {{ count(undone, "file") }}, so {{ "it isn’t" if undone == 1 else "they aren’t" }} selected.</p>{% endcall %}{% endif %}
+{% if speech %}{% call msg("note") %}<p>{{ speech|said }}, so files without subtitles are harder to match. <a href="/settings/listening">How to set it up</a></p>{% endcall %}{% endif %}
+</div></div>{% endif %}{% endmacro %}

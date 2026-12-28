@@ -1,0 +1,114 @@
+# Builds the package for a home server and tries it with made-up videos: once for Intel and AMD processors (amd64),
+# and once for ARM ones, such as a Raspberry Pi (arm64).
+# The package is public, so an image is looked through before it is uploaded:
+# 1. [lay out] in the commit message lists what is inside the images that were just tried, and keeps those images.
+# 2. [publish sha256:... sha256:...] with the ids of the kept amd64 and arm64 images uploads exactly those, without
+#    building them again, and joins them under one version. A computer then fetches the one it can run.
+name: Package
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    if: ${{ !contains(github.event.head_commit.message, '[publish ') }}
+    strategy: &both
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --target test --tag mediasleuthid:test .
+      - run: docker run --rm --network none mediasleuthid:test
+  trial:
+    if: ${{ !contains(github.event.head_commit.message, '[publish ') }}
+    strategy: *both
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --provenance=false --sbom=false --target app --tag mediasleuthid:trial .
+      - run: docker image inspect --format '{{.Architecture}} {{.Size}} bytes' mediasleuthid:trial
+      - run: python3 packaging/trial.py mediasleuthid:trial
+      - if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-user-static
+          python3 packaging/small_arm.py mediasleuthid:trial
+      - if: contains(github.event.head_commit.message, '[lay out]')
+        id: image
+        run: |
+          python3 packaging/contents.py mediasleuthid:trial contents
+          echo "id=$(docker image inspect --format '{{.Id}}' mediasleuthid:trial)" | tee contents/id.txt >> "$GITHUB_OUTPUT"
+          docker save --output image.tar mediasleuthid:trial
+      - if: steps.image.outputs.id
+        uses: actions/upload-artifact@v7
+        with:
+          name: contents-${{ matrix.arch }}
+          path: contents
+          retention-days: 1
+      - if: steps.image.outputs.id
+        uses: actions/cache/save@v5
+        with:
+          path: image.tar
+          key: image-${{ steps.image.outputs.id }}
+  publish:
+    if: contains(github.event.head_commit.message, '[publish ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: asked
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          ids=$(grep -oE '\[publish sha256:[0-9a-f]{64} sha256:[0-9a-f]{64}\]' <<< "$MESSAGE" | grep -oE 'sha256:[0-9a-f]{64}')
+          echo "amd64=$(sed -n 1p <<< "$ids")" >> "$GITHUB_OUTPUT"
+          echo "arm64=$(sed -n 2p <<< "$ids")" >> "$GITHUB_OUTPUT"
+      # a kept image can only be fetched back to the path it was kept from
+      - uses: actions/cache/restore@v5
+        with:
+          path: image.tar
+          key: image-${{ steps.asked.outputs.amd64 }}
+          fail-on-cache-miss: true
+      - run: docker load --input image.tar && docker tag mediasleuthid:trial mediasleuthid:amd64 && rm image.tar
+      - uses: actions/cache/restore@v5
+        with:
+          path: image.tar
+          key: image-${{ steps.asked.outputs.arm64 }}
+          fail-on-cache-miss: true
+      - run: docker load --input image.tar && docker tag mediasleuthid:trial mediasleuthid:arm64 && rm image.tar
+      - env:
+          TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/mediasleuthid
+          AMD64: ${{ steps.asked.outputs.amd64 }}
+          ARM64: ${{ steps.asked.outputs.arm64 }}
+        run: |
+          test "$(docker image inspect --format '{{.Id}} {{.Architecture}}' mediasleuthid:amd64)" = "$AMD64 amd64"
+          test "$(docker image inspect --format '{{.Id}} {{.Architecture}}' mediasleuthid:arm64)" = "$ARM64 arm64"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE:$version" > /dev/null 2>&1; then echo "$version is there already"; exit 1; fi
+          for arch in amd64 arm64; do
+            docker tag "mediasleuthid:$arch" "$IMAGE:$version-$arch"
+            docker push "$IMAGE:$version-$arch"
+          done
+          docker buildx imagetools create --tag "$IMAGE:$version" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          docker buildx imagetools inspect "$IMAGE:$version"
+          docker logout ghcr.io

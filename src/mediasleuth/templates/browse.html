@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_kit.html" import top, act, msg, count with context %}
+{% set current = "Fix names" if use == "names" else "Settings" %}{% set no_menu = back == "setup" %}{% set body = "browse" %}
+{% set to = "/browse?use=" ~ use ~ ("&back=setup" if back == "setup" else "") %}
+{% set return_to = "/setup/folders" if back == "setup" else "/fix" if use == "names" else "/settings" %}
+{% set title, job, button = {
+  "input": ("Choose your Input folder", "Where your new, unnamed videos wait. The app looks here for videos to identify.", "Use as Input folder"),
+  "finished": ("Choose your Finished folder", "Where videos go after you approve their new names.", "Use as Finished folder"),
+  "names": ("Choose a show’s folder", "The folder of one show that is already in your library. It holds the show’s season folders.", "Use this show")}[use] %}
+{% macro use_it(folder, label, cls="btn main", sure=false) %}<form method="post" action="/settings">{% if sure %}<input type="hidden" name="sure" value="1">{% endif %}<input type="hidden" name="section" value="{{ "folder" if use == "input" else use }}"><input type="hidden" name="folder" value="{{ folder }}"><input type="hidden" name="back" value="{{ back }}"><button class="{{ cls }}">{{ label }}</button></form>{% endmacro %}
+{% block title %}{{ title }}{% endblock %}
+{% block page %}
+{% call top(title) %}<p class="lead">{{ job }}{% if use == "finished" %} Choose the folder that holds your TV Shows and Movies folders. If there are none, the app makes them.{% endif %}</p>{% endcall %}
+{% call act("Nothing is chosen until you press the button", "Open a folder to look inside, then use it." if not here and use == "names" else "Open a folder to look inside, or use the suggested one." if not here else "This is " ~ called(here) ~ ".") %}<a class="btn second" href="{{ return_to }}">Cancel</a>{% if here and above %}{{ use_it(here, "Use " ~ here.name ~ " anyway", "btn second", true) }}{{ use_it(above, "Use " ~ called(above) ~ " instead") }}{% elif here %}{{ use_it(here, button) }}{% elif suggested %}{{ use_it(suggested, "Use the suggested folder") }}{% endif %}{% endcall %}
+<div class="w ph2">{% if error %}{% call msg("problem") %}<p>{{ error|said }}</p>{% endcall %}{% endif %}
+{% if above %}{% call msg("problem", focus=false) %}<p><strong>The app makes its own {{ here.name }} folder inside the one you choose.</strong> With this one, new files would go into {{ kit.path(here.name ~ "/" ~ here.name) }}. Use {{ called(above) }} instead, so they join the shows and movies you have.</p>{% endcall %}{% endif %}
+{% if here and discs %}{% call msg("note") %}<p>This looks like one disc’s folder. Input is usually the folder above it.</p><div class="acts">{{ use_it(discs, "Use the folder above", "btn") }}</div>{% endcall %}{% endif %}
+<section class="sheet" aria-labelledby="in">
+{% if here %}<nav class="crumbs" aria-label="Where you are"><a href="{{ to }}">All places</a>{% for folder in crumbs %}<span aria-hidden="true">/</span>{% if loop.last %}<strong aria-current="true">{{ kit.name(called(folder)) }}</strong>{% else %}<a href="{{ to }}&amp;path={{ folder|string|urlencode }}">{{ kit.name(called(folder)) }}</a>{% endif %}{% endfor %}</nav>
+<h2 id="in">Folders in here</h2>
+{% if folders %}<ul class="places">{% for folder in folders %}<li><a href="{{ to }}&amp;path={{ folder|string|urlencode }}">{{ kit.icon("show-folder") }}<span><b>{{ kit.name(folder.name) }}</b></span></a></li>{% endfor %}</ul>{% else %}<p>There are no folders in here.</p>{% endif %}
+{% if videos %}<h2 class="then2">{{ count(videos|length, "video file") }} in here</h2><ul class="fl2 plainl">{% for name, size in shown %}<li><span class="nm">{{ kit.name(name) }}</span><span class="num">{{ size }}</span></li>{% endfor %}</ul>{% if videos|length > shown|length %}<p>And {{ videos|length - shown|length }} more.</p>{% endif %}{% endif %}
+{% else %}<h2 id="in">Choose a folder</h2><ul class="places">{% for folder, name, note, icon in places %}<li><a href="{{ to }}&amp;path={{ folder|string|urlencode }}">{{ kit.icon(icon) }}<span><b>{{ kit.name(name) }}</b>{% if note %}<small>{{ note }}</small>{% endif %}</span></a></li>{% endfor %}</ul>{% endif %}
+{% if server.production %}<p class="note">You only see what is inside {{ kit.name(server.folder_name) }}, the folder you gave the app. To use another one, choose it in {{ server.name or "the server" }}’s settings for this app.</p>{% endif %}
+</section></div>
+{% endblock %}

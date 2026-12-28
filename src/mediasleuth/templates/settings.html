@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_kit.html" import top, msg, count, naming with context %}
+{% set current = "Settings" %}{% set body = "settings" %}
+{% block title %}Settings{% endblock %}
+{% macro line(name, value, to, button="Edit", note="", tip="") %}<li><span><b>{{ name }}</b>{% if tip %} {{ tip }}{% endif %}</span><span class="val">{{ value }}{% if note %} <span class="sub">{{ note }}</span>{% endif %}</span><a class="btn" href="{{ to }}" aria-label="{{ button }}{% if name not in button %}: {{ name }}{% endif %}">{{ button }}</a></li>{% endmacro %}
+{% macro choice(slug, note="") %}{% for one, value in choices if one.slug == slug %}{{ line(one.name, value, "/settings/" ~ slug, "Edit", note) }}{% endfor %}{% endmacro %}
+{% block page %}
+{% call top("Settings") %}<p class="lead">Each button opens one setting.</p>{% endcall %}
+{% if error or saved or checks or keys_lost %}<div class="notes"><div class="w">
+{% if error %}{% call msg("problem") %}<p>{{ error }}{% if "Moves page" in error %} <a href="/moves">Finish moving</a>{% endif %}</p>{% endcall %}{% endif %}
+{% if saved %}{% call msg("done") %}<p><strong>{{ saved }}</strong></p>{% endcall %}{% endif %}
+{% if keys_lost %}{% call msg("problem") %}<p><strong>Enter your keys again.</strong> The saved ones can’t be read any more. That happens after a backup is put back, because backups never hold what unlocks them.</p>{% endcall %}{% endif %}
+{% for works, text in checks %}{% call msg("done" if works else "problem", focus=not loop.previtem or loop.previtem[0]) %}<p><strong>{{ "Works" if works else "Problem" }}:</strong> {{ text }}</p>{% endcall %}{% endfor %}
+</div></div>{% endif %}
+<div class="w ph2"><div class="sheet rows3">
+<section aria-labelledby="folders"><h2 id="folders">Folders</h2><ul class="rows2">
+{{ line("Input folder", kit.path(input_dir), "/browse?use=input", "Choose folder", "This folder is protected, so the app can look at its files but can’t move anything out of it." if input_is_protected, naming()) }}
+{{ line("Finished folder", kit.path(finished_dir) if finished_dir else "Not chosen yet", "/browse?use=finished", "Choose folder") }}
+{{ choice("movies") }}</ul></section>
+<section id="matching" aria-labelledby="mt"><h2 id="mt">Matching</h2><ul class="rows2">{{ choice("listening", speech_notice|said ~ "." if speech_notice) }}{{ choice("likely") }}{{ choice("limit") }}</ul>
+<p class="hint">What the app read and heard in a file is saved, so matching again is quick. It goes once the file has been gone from Input and Finished for 90 days. Subtitles not used for 90 days go too, and can be downloaded again. History stays.</p></section>
+<section aria-labelledby="keys"><h2 id="keys">Keys</h2><ul class="rows2">{% for slug, name, there in services %}{{ line(name, "Entered" if there else "Not entered", "/settings/" ~ slug, "Edit" if there else "Add key", server.keys_kept if there) }}{% endfor %}</ul></section>
+<section aria-labelledby="look"><h2 id="look">Look</h2><ul class="rows2">{{ line(kit.look.name, kit.look.line, "/settings/look", "Choose look") }}</ul></section>
+<section aria-labelledby="login"><h2 id="login">Login</h2><ul class="rows2">{{ line("Username", request.state.user, "/settings/username", "Change username") }}
+{{ line("Password", "Never shown", "/settings/password", "Change password") }}
+<li><span><b>This browser</b></span><span class="val">Signed in <span class="sub">Until you sign out, or 90 days without a visit</span></span><form method="post" action="/signout"><button class="btn">Sign out</button></form></li></ul></section>
+<section aria-labelledby="trouble"><h2 id="trouble">Troubleshooting</h2><ul class="rows2">{{ line("Logs", count(runs, "matching run") if runs else "None yet", "/logs", "Open logs") }}
+{{ line("Setup", "Look, folders and keys, step by step", "/setup", "See setup again") }}
+{% if mode == "test" %}{{ line("Accuracy test", "Only in Test mode", "/settings/accuracy", "Open") }}{% endif %}</ul></section>
+</div></div>
+{% endblock %}

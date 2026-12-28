@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_kit.html" import of_show, glass, strip, top, act, msg, count, to_keys with context %}
+{% set body = "matching" if running or finished else "record" %}
+{% set current = "Settings" if body == "record" else "Fix names" if names else "Home" %}
+{% set back = "/fix" if names else "/review" %}
+{% set here = "/batch/" ~ batch.id ~ "?watching=1" ~ ("&names=1" if names else "") %}
+{% set last = "Rename" if names else "Move" %}
+{% block refresh %}{% if running and not still %}{{ kit.live(5) }}{% endif %}{% endblock %}
+{% block title %}{% if running and batch.total > 1 %}({{ [batch.done + 1, batch.total]|min }} of {{ batch.total }}) {% endif %}{{ "Matching files" if running else "Matching is finished" if finished else "Matching log" }}{% endblock %}
+{% macro lines() %}{% if recent %}<details{% if batch.status == "failed" %} open{% endif %}><summary>{{ kit.icon("chevron") }}Latest log lines</summary><pre>{% for line in recent %}{{ line }}
+{% endfor %}</pre></details>{% endif %}{% endmacro %}
+{% block page %}
+{% if running %}
+{% call strip("c", kit.steps(1, last)) %}<h1>{% if about %}Matching {{ kit.name(about) }}{% else %}Matching files{% endif %}</h1><p class="lead">You can close this page. {{ "Nothing is renamed." if names else "Nothing is moved or changed." }}</p>{% endcall %}
+{% call act(of_show(about, matching_now, cards|selectattr("busy")|list|length > 0), doing_now or "Starting.", none if batch.total == 1 else (batch.done, batch.total or 0)) %}{% if still %}<a class="btn second" href="{{ here }}&amp;still=1">Update now</a><a class="btn second" href="{{ here }}">Update by itself</a>{% else %}<a class="btn second" href="{{ here }}&amp;still=1">Stop updating this page</a>{% endif %}{% endcall %}
+<div class="w ph2">{% if cards %}<h2 class="vh">What is being matched</h2>{% set seen = namespace(busy=false) %}
+<ul class="jobs">{% for card in cards %}<li class="job j-{{ card.kind }}{{ " busy" if card.busy else " waits" if card.waits }}"><div class="poster"><img src="/input/picture?file={{ card.files[0].path|urlencode }}&amp;v={{ card.files[0].seen }}" alt="" width="320" height="180" loading="lazy">{% if card.busy %}{{ glass() }}{% endif %}</div>
+<div class="tx"><h3{% if card.busy and not seen.busy %} id="working"{% set seen.busy = true %}{% endif %}>{{ kit.name(card.title) }}</h3>
+<p class="stage">{% if card.stage %}{{ card.stage }}{% else %}Done.{% endif %}</p>
+{% if card.say %}<p class="say1">{{ kit.name(card.say) }}</p>{% endif %}<p class="say1">{{ count(card.files|length, "file") }}</p></div></li>{% endfor %}</ul>{% endif %}<div class="sheet"><p>Matching carries on while the app is running and its computer is awake. Files without subtitles take a few minutes each.</p>{{ lines() }}</div></div>
+{% elif finished %}
+{% call strip("c", kit.steps(2, last)) %}<h1>Matching is finished</h1><p class="lead">Now say which matches are right.</p>{% endcall %}
+{% call act("Done. The matches are ready", "Nothing is renamed yet.") %}<a class="btn main" href="{{ back }}">{{ "Open Fix names" if names else "Review matches" }}</a>{% endcall %}
+{% else %}
+{% call top({"interrupted": "Matching was interrupted", "failed": "Matching stopped because of a problem"}.get(batch.status, "Matching log")) %}
+<p class="lead">{% if batch.status == "interrupted" %}The app was closed before it finished. What it had read or downloaded is saved. To go on, press {{ "Match on Fix names" if names else "Match on Home" }}.{% elif batch.status == "failed" %}No file was changed. The last lines of the log say why.{% else %}A record of one matching. It changes nothing.{% endif %}</p>{% endcall %}
+{% call act(when, count(entries|map(attribute="rows")|map("length")|sum, "file")) %}<a class="btn second" href="/logs">Back to logs</a>{% if batch.status == "interrupted" %}<a class="btn second" href="/batch/{{ batch.id }}/log">Open the log</a><a class="btn main" href="{{ "/fix" if names else "/" }}">{{ "Open Fix names" if names else "Go to Home" }}</a>{% else %}<a class="btn main" href="/batch/{{ batch.id }}/log">Open the log</a>{% endif %}{% endcall %}
+{% if batch.status == "failed" %}<div class="w ph2"><div class="sheet">{{ lines() }}</div></div>{% endif %}
+{% for entry in entries %}{% set movies = entry.kind == "movie" %}
+<section class="band" aria-labelledby="entry-{{ loop.index }}"><div class="w"><h2 id="entry-{{ loop.index }}">{{ entry.title }}</h2>
+{% if entry.rows %}<p class="note">{{ count(entry.rows|length, "file") }}: {% for kind, n in entry.counts.items() %}{{ n }} {{ kind }}{{ "" if loop.last else ", " }}{% endfor %}.{% if entry.downloads_left is not none %} {{ entry.downloads_left }} subtitle downloads left.{% endif %}</p>{% endif %}
+{% if entry.notice %}<p class="note"><strong>{{ entry.notice }}</strong>{{ to_keys(entry.notice) }}</p>{% endif %}
+{% if entry.rows %}<ul class="lines recs">{% for row in entry.rows %}{% set r = row.result %}<li><div><strong>{{ kit.name(row.file) }}</strong>{% if row.folder %}<span class="fo">{{ kit.name(row.folder) }}</span>{% endif %}</div><div>{% if r.episode %}{{ "" if row.kind == "Strong" else "Best guess: " }}{{ r.episode.label }}{% else %}No guess{% endif %}
+<details><summary>{{ kit.icon("chevron") }}Details</summary><dl class="more"><dt>Why</dt><dd>{{ row.kind if row.kind == "Needs subtitles" else r.reason }}</dd>{% for label, text in row.evidence %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}
+{% if r.episode and (r.dialogue or not movies) %}<dt>Known subtitles in common</dt><dd>{% if r.episode.code in entry.missing_references %}Not compared{% else %}{{ "%.0f"|format(r.dialogue * 100) }}%{% endif %}</dd>{% endif %}
+<dt>Next best</dt><dd>{% if r.runner_up %}{{ r.runner_up.label }}, {{ "%.0f"|format(r.runner_up_dialogue * 100) }}%{% else %}None{% endif %}</dd>
+{% if not movies %}<dt>Episodes not compared</dt><dd>{{ entry.missing_references|join(", ") or "None. Every episode was compared." }}</dd>{% endif %}</dl></details></div><div>{{ kit.sure(row.kind, row.kind ~ ": " ~ row.decided_by if row.decided_by else row.kind) }}</div></li>{% endfor %}</ul>
+{% elif entry.missing_references %}<p class="note">Still missing subtitles for {{ entry.missing_references|join(", ") }}.</p>
+{% elif not movies %}<p class="note">All episodes have subtitles saved.</p>{% endif %}</div></section>
+{% else %}{% if batch.status == "done" %}<section class="set"><div class="w"><div class="sheet"><p>Nothing was matched. The log says which folders were skipped and why.</p></div></div></section>{% endif %}{% endfor %}
+{% endif %}
+{% endblock %}

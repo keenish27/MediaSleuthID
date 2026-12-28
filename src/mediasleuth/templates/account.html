@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip with context %}
+{% from "_login.html" import field, hint with context %}
+{% set no_menu = true %}{% set body = "setup2 door" %}{% set first = problems|list|first %}
+{% block title %}Create your login{% endblock %}
+{% block page %}
+{% call strip("a") %}<h1>Create your login</h1><p class="lead">{% if not has_files %}MediaSleuthID gives ripped video files their proper names. First, a login. {% endif %}It keeps other people out of the app. You’ll use it on every device.</p>{% if has_files %}<p class="also2">Your folders, matches and history are still here.</p>{% endif %}{% endcall %}
+<div class="w ph2 onekey"><form class="sheet" method="post" action="/account">
+{{ field("username", "Username", "username", username, problems.username, kind="text", focus=first in (none, "username") or not problems) }}
+{{ field("password", "Password", "new-password", problem=problems.password, hint=hint, focus=first == "password") }}
+{{ field("again", "Password again", "new-password", problem=problems.again, focus=first == "again") }}
+<p class="go"><button class="btn main">Create login</button></p></form></div>
+{% endblock %}

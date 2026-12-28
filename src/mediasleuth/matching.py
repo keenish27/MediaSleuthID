@@ -1,0 +1,612 @@
+"""Decide which episode each file is. No file or network access of its own.
+
+Each clue names one episode it clearly favours. A match is strong when one clue is
+enough alone, or when two separate kinds agree; one weaker clue makes it likely.
+"""
+
+import math
+import re
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import PurePath
+
+from scipy.optimize import linear_sum_assignment
+
+from .models import Clue, Episode, FileClues, MatchResult, Reference
+from .screen import credits_allow, credits_clue, credits_fit, title_clue, title_in_name
+
+STRONG_DIALOGUE = 0.35
+STRONG_MARGIN = 0.15
+GUESS_DIALOGUE = 0.05
+GUESS_SUMMARY = 0.20
+LIKELY_SUMMARY = 0.50
+LIKELY_MARGIN = 0.20
+SPOKEN_STRONG_DIALOGUE = 0.35
+SPOKEN_STRONG_MARGIN = 0.15
+SPOKEN_LIKELY_SUMMARY = 0.50
+SPOKEN_LIKELY_MARGIN = 0.20
+LENGTH_FITS_MIN = 1.0
+LENGTH_CLEAR_MIN = 3.0
+TOO_LONG = 1.6
+CREDITS_BACKUP_MAX = 3
+CLEAR_DIALOGUE = 0.55  # a match below this is checked against other episodes first
+OTHERS_TO_CHECK = 2
+SIMILAR_LENGTH = 0.75  # shorter text's share of the longer one's words
+FEWEST_WORDS = 300  # with less dialogue than this, downloads aren't worth it
+MAX_TRIES_PER_FILE = 5  # downloads for one file in one run, second versions included
+MAX_VERSIONS = 2  # subtitle files tried for one episode
+SAME_TEXT = 0.97  # at least this alike, two subtitle files are copies of each other
+
+WAITING = "Waiting for subtitles"  # the reason saved with a result; saved ones have it, so it stays
+NEEDS_SUBTITLES = "Needs subtitles"  # what the user reads: nothing goes on by itself, so it isn't "waiting"
+CLUE_LABELS = {"title": "Title card", "credits": "Credits", "shared credits": "Credits",
+               "summary": "Dialogue", "subtitles": "Dialogue", "length": "Length"}
+_ALONE = {"title": "The title card matches", "credits": "The credits fit only this episode",
+          "subtitles": "Dialogue matches this episode's known subtitles"}
+_LIKELY = {"title": "Title card fits this episode. Not confirmed.",
+           "credits": "Credits fit this episode. Not confirmed.",
+           "summary": "Dialogue fits this episode's summary. Not confirmed."}
+_NARROWING = {"length", "shared credits"}  # too weak to count without another kind
+_TOO_LONG = "It may hold two episodes: it runs much longer than this one"
+TOO_CLOSE = "Two episodes scored too close together"
+ONLY_LEFT = "It's the only episode left"
+NOTHING_COMPARED = "No known subtitles have been compared yet"
+NO_MATCH = "Dialogue didn't match any episode well"
+
+_TIME = r"(\d+):(\d\d):(\d\d)[,.](\d+)"
+_CUE_HEADER = re.compile(rf"^(?:[ \t]*\d+[ \t]*\n)?[ \t]*{_TIME}[ \t]*-->.*$", re.MULTILINE)
+_CUE_END = re.compile(rf"-->[ \t]*{_TIME}")
+_TAG = re.compile(r"<[^<>]*>|\{[^{}]*\}")
+_BRACKETED = re.compile(r"\[[^\[\]]{0,200}\]|\([^()]{0,200}\)")
+_APOSTROPHE = re.compile("['\u2018\u2019\u02bc`]")
+_WORD = re.compile(r"[^\W_]+")
+
+
+# --- text
+
+def words(srt: str) -> list[str]:
+    """The spoken words: no cue numbers, times, tags or [sound effects]."""
+    text = srt.replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "")
+    text = _CUE_HEADER.sub(" ", text)
+    text = _BRACKETED.sub(" ", _TAG.sub("", text))
+    return _WORD.findall(_APOSTROPHE.sub("", text).lower())
+
+
+def last_cue_seconds(srt: str) -> float | None:
+    ends = [int(h) * 3600 + int(m) * 60 + int(s) + float(f"0.{fraction}")
+            for h, m, s, fraction in _CUE_END.findall(srt)]
+    return max(ends, default=None)
+
+
+# --- scores
+
+def _sequences(srt: str) -> set[tuple[str, ...]]:
+    spoken = words(srt)
+    return set(zip(spoken, spoken[1:], spoken[2:]))
+
+
+def _overlap(a: set, b: set) -> float:
+    smaller = min(len(a), len(b))
+    return len(a & b) / smaller if smaller >= 50 else 0.0
+
+
+def dialogue_score(a: str, b: str) -> float:
+    """How much of the shorter text's 3-word sequences the other one shares."""
+    return _overlap(_sequences(a), _sequences(b))
+
+
+def summary_scores(dialogue: str, episodes: list[Episode]) -> dict[str, float]:
+    """Share of each overview's words that are spoken; rarer words count more."""
+    overviews = {e.code: {w for w in words(e.overview) if len(w) >= 4} for e in episodes}
+    written = sum(1 for e in episodes if e.overview.strip())
+    uses = Counter(word for overview in overviews.values() for word in overview)
+    spoken = set(words(dialogue))
+    scores = {}
+    for code, overview in overviews.items():
+        weights = {word: math.log((written + 1) / uses[word]) for word in overview}
+        total = sum(weights.values())
+        found = sum(weight for word, weight in weights.items() if word in spoken)
+        scores[code] = found / total if total else 0.0
+    return scores
+
+
+def disagreement(said: Iterable[tuple[str, str]]) -> str:
+    """What each kind of clue points to, naming each kind once."""
+    kinds: dict[str, dict[str, None]] = {}
+    for kind, answer in said:
+        kinds.setdefault(kind.capitalize(), {})[answer] = None
+    return " ".join(["The clues disagree.", *(f"{kind}: {' and '.join(answers)}." for kind, answers in kinds.items())])
+
+
+def length_clue(duration_s: float | None, episodes: list[Episode]) -> Clue | None:
+    """The one episode of this length, when every other is clearly different."""
+    if duration_s is None or len(episodes) < 2 or any(e.runtime_min is None for e in episodes):
+        return None
+    length = duration_s / 60
+    nearest, *others = sorted(episodes, key=lambda e: abs(e.runtime_min - length))
+    if (abs(nearest.runtime_min - length) > LENGTH_FITS_MIN
+            or any(abs(e.runtime_min - length) < LENGTH_CLEAR_MIN for e in others)):
+        return None
+    return Clue("length", nearest.code,
+                f"{length:.0f} minutes; TMDB says {nearest.runtime_min}", False)
+
+
+# --- solving
+
+Known = str | Reference  # known subtitles, with the name of their file when there is one
+References = Mapping[str, Known | Sequence[Known]]  # by episode code
+
+
+@dataclass
+class _Version:
+    """One set of known subtitles for an episode, scored against every file."""
+
+    sequences: set[tuple[str, ...]]
+    word_count: int
+    scores: dict[str, float]
+    copy: bool  # the same text as an earlier version
+    titled: bool  # its file's name has the episode's title
+    misfiled: bool = False  # really another episode's
+
+
+class _Table:
+    """Every file scored against every episode; references can be added one by one."""
+
+    def __init__(self, files: dict[str, FileClues], episodes: list[Episode],
+                 references: References, show: str, whole_show: list[Episode] | None):
+        self.files, self.episodes = files, episodes
+        self.by_code = {e.code: e for e in episodes}
+        self.compared: set[str] = set()
+        self.dialogue = {key: dict.fromkeys(self.by_code, 0.0) for key in files}
+        self.summary = {key: summary_scores(c.text, episodes) for key, c in files.items()}
+        self._spoken = {key: _sequences(c.text) for key, c in files.items()}
+        self.word_count = {key: len(words(c.text)) for key, c in files.items()}
+        self.show = show
+        self.versions: dict[str, list[_Version]] = {}
+        self.no_others: set[str] = set()  # episodes with no more versions to try
+        self.unavailable: set[str] = set()  # episodes whose subtitles can't be had
+        whole_show = whole_show or episodes
+        self.regular = regular = [e for e in whole_show if e.season or e.code in self.by_code]
+        self._fixed: dict[str, list[Clue]] = {}  # clues that no download can change
+        self.elsewhere: dict[str, Clue] = {}  # title cards of episodes in unchosen seasons
+        self.fit: dict[str, frozenset[str]] = {}  # episodes the credits fit, in any season
+        self.allow: dict[str, frozenset[str]] = {}  # those, and any whose credits TMDB lacks
+        for key, file in files.items():
+            lines = file.screen or ()
+            title = title_clue(lines, regular, show)
+            if title and title.code not in self.by_code:
+                if title.alone:
+                    self.elsewhere[key] = title
+                title = None
+            found = [title, credits_clue(lines, episodes, whole_show),
+                     length_clue(file.duration_s, episodes)]
+            self._fixed[key] = [clue for clue in found if clue]
+            fit = credits_fit(lines, whole_show)
+            if fit:  # credits that fit nothing at all are ignored
+                self.fit[key] = fit
+                self.allow[key] = fit | credits_allow(lines, regular)
+        self._lead = self._leads_over_other_seasons(regular)
+        for code, found in references.items():
+            for known in [found] if isinstance(found, Known) else found:
+                self.add_reference(code, known)
+
+    def _leads_over_other_seasons(self, regular: list[Episode]) -> dict[str, dict[str, float]]:
+        """How far each episode's summary leads the best one from an unchosen season."""
+        if all(e.code in self.by_code for e in regular):
+            return {}
+        leads = {}
+        for key, file in self.files.items():
+            scores = summary_scores(file.text, regular)
+            elsewhere = max((score for code, score in scores.items() if code not in self.by_code
+                             and (key not in self.allow or code in self.allow[key])), default=0.0)
+            leads[key] = {code: scores.get(code, 0.0) - elsewhere for code in self.by_code}
+        return leads
+
+    def add_reference(self, code: str, known: Known) -> None:
+        if code not in self.by_code:
+            return
+        srt, name = (known, "") if isinstance(known, str) else (known.srt, known.release)
+        sequences, versions = _sequences(srt), self.versions.setdefault(code, [])
+        version = _Version(
+            sequences, len(words(srt)),
+            {key: _overlap(spoken, sequences) for key, spoken in self._spoken.items()},
+            any(_overlap(sequences, v.sequences) >= SAME_TEXT for v in versions),
+            title_in_name(name, self.by_code[code], self.regular, self.show))
+        version.misfiled = any(score >= self._enough(key) and self._ruled_out(key, code)
+                               for key, score in version.scores.items())
+        versions.append(version)
+        kept = [v for v in versions if not v.misfiled]
+        if kept:
+            self.compared.add(code)
+            for key in self.files:
+                self.dialogue[key][code] = max(v.scores[key] for v in kept)
+
+    def _enough(self, key: str) -> float:
+        return STRONG_DIALOGUE if self.files[key].dialogue else SPOKEN_STRONG_DIALOGUE
+
+    def _ruled_out(self, key: str, code: str) -> bool:
+        """Whether this file's credits or title card say it is another episode."""
+        allow = self.allow.get(key)
+        return (allow is not None and code not in allow
+                or any(c.kind == "title" and c.alone and c.code != code
+                       and (allow is None or c.code in allow) for c in self._fixed[key]))
+
+    def _disputes(self, key: str) -> dict[str, int]:
+        """Episodes this file's credits or title rule out, though their subtitles match it.
+
+        The number is how many separate versions match.
+        """
+        found = Counter(code for code, versions in self.versions.items()
+                        if self._ruled_out(key, code) for v in versions
+                        if not v.copy and v.scores[key] >= self._enough(key))
+        return dict(found)
+
+    def misfiled(self) -> frozenset[str]:
+        return frozenset(code for code, versions in self.versions.items()
+                         if any(v.misfiled for v in versions))
+
+    def can_try_another(self, code: str) -> bool:
+        return 0 < len(self.versions.get(code, ())) < MAX_VERSIONS and code not in self.no_others
+
+    def _backed_up(self, key: str, code: str) -> bool:
+        """Subtitles can be filed under the wrong episode, so one set isn't enough alone.
+
+        Credits that fit many episodes would fit the wrong one just as well.
+        """
+        fit = self.allow.get(key, frozenset())
+        if code in fit and len(fit) <= CREDITS_BACKUP_MAX:
+            return True
+        summary = self._summary_clue(key)
+        if summary and summary.code == code:
+            return True
+        matching = [v for v in self.versions[code]
+                    if not v.misfiled and v.scores[key] >= self._enough(key)]
+        return any(v.titled for v in matching) or sum(not v.copy for v in matching) > 1
+
+    def _confirmed(self, code: str) -> bool:
+        """Whether two separate versions agree with each other, so they are surely its own."""
+        kept = [v for v in self.versions[code] if not v.misfiled and not v.copy]
+        return any(_overlap(a.sequences, b.sequences) >= STRONG_DIALOGUE
+                   for n, a in enumerate(kept) for b in kept[:n])
+
+    def doubtful(self, key: str) -> list[str]:
+        """Episodes this file points to whose subtitles so far match no file, likeliest first."""
+        fit = self.fit.get(key, frozenset())
+        named = {c.code for c in self._fixed[key] if c.kind == "title"}
+        named |= {c.code for c in [self._summary_clue(key)] if c}
+        if len(fit) <= CREDITS_BACKUP_MAX:
+            named |= fit
+        found = [code for code in named & self.allowed(key)
+                 if self.can_try_another(code) and not self._confirmed(code)
+                 and not any(self.dialogue[k][code] >= self._enough(k) for k in self.files)]
+        return sorted(found, key=lambda code: (-self._rank_before_dialogue(key, code), code))
+
+    def allowed(self, key: str) -> set[str]:
+        """Episodes the credits don't rule out; empty when they fit another season only."""
+        return set(self.by_code) & self.allow[key] if key in self.allow else set(self.by_code)
+
+    def rank(self, key: str, code: str) -> float:
+        """Orders guesses and downloads; never decides a match."""
+        return self.dialogue[key][code] + self._rank_before_dialogue(key, code)
+
+    def _rank_before_dialogue(self, key: str, code: str) -> float:
+        closeness = 0.0
+        duration, runtime = self.files[key].duration_s, self.by_code[code].runtime_min
+        if duration is not None and runtime is not None:
+            closeness = max(0.0, 1 - abs(duration / 60 - runtime) / 10)
+        title = any(c.kind == "title" and c.code == code for c in self._fixed[key])
+        credited = code in self.fit.get(key, ())
+        return (1.0 * title + 0.5 * credited + 0.05 * self.summary[key][code]
+                + 0.02 * closeness)
+
+    def _similar_length(self, key: str, code: str) -> bool:
+        best = max((v for v in self.versions[code] if not v.misfiled),
+                   key=lambda v: v.scores[key])
+        counts = self.word_count[key], best.word_count
+        return min(counts) >= SIMILAR_LENGTH * max(counts)
+
+    def _rivals(self, key: str, code: str) -> list[str]:
+        """The likeliest other episodes, to compare before trusting a doubtful match."""
+        others = [c for c in self.by_code if c in self.allowed(key) and c != code
+                  and (c in self.compared or c not in self.unavailable
+                       and (c not in self.versions or self.can_try_another(c)))]
+        others.sort(key=lambda c: -self._rank_before_dialogue(key, c))
+        return others[:OTHERS_TO_CHECK]
+
+    def _checked(self, key: str, code: str) -> bool:
+        rivals = self._rivals(key, code)
+        enough = min(OTHERS_TO_CHECK, len(self.allowed(key) - {code}))
+        return len(rivals) >= enough and self.compared.issuperset(rivals)
+
+    def _subtitles_clue(self, key: str, code: str, share: float) -> Clue:
+        detail = f"{share:.0%} of the dialogue matches known subtitles"
+        if not self._similar_length(key, code):
+            return Clue("subtitles", code, f"{detail}, but they are a different length", False)
+        if share < CLEAR_DIALOGUE and not self._checked(key, code):
+            return Clue("subtitles", code, f"{detail}, but similar episodes weren't compared",
+                        False)
+        if not self._backed_up(key, code):
+            return Clue("subtitles", code, f"{detail}, but nothing else backs it up", False)
+        return Clue("subtitles", code, detail, True)
+
+    def points_to(self, key: str, code: str) -> bool:
+        """Whether the title card or summary names this episode, so it's worth another try."""
+        summary = self._summary_clue(key)
+        return (summary is not None and summary.code == code
+                or any(c.kind == "title" and c.code == code for c in self._fixed[key]))
+
+    def next_check(self, key: str) -> str | None:
+        """An episode to compare because the best match by subtitles is doubtful."""
+        for clue in self.clues(key):
+            if clue.kind == "subtitles" and (
+                    not self._similar_length(key, clue.code)
+                    or self.dialogue[key][clue.code] < CLEAR_DIALOGUE):
+                return next((c for c in self._rivals(key, clue.code) if c not in self.compared),
+                            None)
+        return None
+
+    def top_three(self, key: str) -> list[tuple[str, float, float]]:
+        likeliest = sorted(self.by_code, key=lambda code: -self.rank(key, code))[:3]
+        return [(c, self.dialogue[key][c], self.summary[key][c]) for c in likeliest]
+
+    def clues(self, key: str) -> list[Clue]:
+        """Everything that clearly favours one episode, strongest first."""
+        found = list(self._fixed[key])
+        (code, first), (_, second) = self._best_two(self.dialogue[key])
+        enough = self._enough(key)
+        if first >= enough and first - second >= (
+                STRONG_MARGIN if self.files[key].dialogue else SPOKEN_STRONG_MARGIN):
+            found.append(self._subtitles_clue(key, code, first))
+        summary = self._summary_clue(key)
+        # its real subtitles say more than its summary
+        if summary and not (summary.code in self.compared and (
+                self.dialogue[key][summary.code] < enough
+                or any(c.kind == "subtitles" and c.code != summary.code for c in found))):
+            found.append(summary)
+        fit = self.allow.get(key, frozenset())
+        if 2 <= len(fit) <= CREDITS_BACKUP_MAX:
+            backed = [c.code for c in found if c.kind not in _NARROWING and c.code in fit
+                      and (c.kind != "subtitles" or self._backed_up(key, c.code))]
+            if backed:
+                found.append(Clue("shared credits", backed[0],
+                                  f"The credits fit only {', '.join(sorted(fit))}", False))
+        order = list(CLUE_LABELS)
+        return sorted(found, key=lambda clue: order.index(clue.kind))
+
+    def _summary_clue(self, key: str) -> Clue | None:
+        """The summary that clearly fits best, in the chosen seasons and in every other one."""
+        allowed, spoken = self.allowed(key), not self.files[key].dialogue
+        (code, first), (_, second) = self._best_two(
+            {c: score for c, score in self.summary[key].items() if c in allowed})
+        margin = SPOKEN_LIKELY_MARGIN if spoken else LIKELY_MARGIN
+        lead = min(first - second, self._lead[key][code] if code and self._lead else 1.0)
+        if first < (SPOKEN_LIKELY_SUMMARY if spoken else LIKELY_SUMMARY) or lead < margin:
+            return None
+        return Clue("summary", code, f"{first:.0%} of the summary's words are spoken", False)
+
+    def settled(self, key: str) -> bool:
+        """Whether more downloads couldn't help, apart from those next_check asks for."""
+        clues = self.clues(key)
+        if self._disputes(key) and any(c.alone and c.code not in self.compared | self.unavailable
+                                       for c in clues):
+            return False  # subtitles of the episode it names could settle the disagreement
+        return any(clue.alone or clue.kind == "subtitles" for clue in clues)
+
+    def _judge(self, key: str, clues: list[Clue]) -> tuple[str, str | None, str]:
+        """(strong, likely or unsure, episode code, reason), looking at this file alone."""
+        if key in self.fit and not self.allowed(key):
+            return "unsure", None, (f"The credits fit {', '.join(sorted(self.fit[key]))}, "
+                                    "which isn't in the chosen season")
+        if key in self.elsewhere:
+            return "unsure", None, (f"The title card fits {self.elsewhere[key].code}, "
+                                    "which isn't in the chosen season")
+        naming = [c for c in clues if c.kind not in _NARROWING]
+        if not naming:
+            return "unsure", None, ""
+        code = naming[0].code
+        agreeing = [c for c in clues if c.code == code]
+        kinds = list(dict.fromkeys(CLUE_LABELS[c.kind].lower() for c in agreeing))
+        said = [(CLUE_LABELS[c.kind], c.code) for c in naming]
+        disagree = len({c.code for c in naming}) > 1
+        if key in self.allow and not self.allow[key].issuperset(c.code for c in naming):
+            fit = sorted(self.fit[key])
+            said += [("Credits", other) for other in (fit if len(fit) <= CREDITS_BACKUP_MAX else ["others"])]
+            disagree = True
+        if disputes := self._disputes(key):
+            # one version may be filed wrongly, if two kinds of clue or its own subtitles say so
+            backed = len(kinds) > 1 or any(c.kind == "subtitles" for c in agreeing)
+            said += [("Dialogue", other) for other in sorted(disputes)]
+            disagree = disagree or not backed or max(disputes.values()) > 1
+        if disagree:
+            return "unsure", None, disagreement(said)
+        duration, runtime = self.files[key].duration_s, self.by_code[code].runtime_min
+        if duration and runtime and duration / 60 >= TOO_LONG * runtime:
+            return "unsure", code, _TOO_LONG
+        alone = [c for c in naming if c.alone]
+        if alone:
+            return "strong", code, _ALONE[alone[0].kind]
+        if len(kinds) > 1:  # a summary and known subtitles are both dialogue, so one kind
+            return "strong", code, f"Separate clues agree: {' and '.join(kinds)}"
+        by_subtitles = next((c for c in naming if c.kind == "subtitles"), None)
+        return "likely", code, (f"{by_subtitles.detail}. Not confirmed." if by_subtitles
+                                else _LIKELY[naming[0].kind])
+
+    def solve(self) -> list[MatchResult]:
+        if not self.files or not self.episodes:
+            return [MatchResult(key, None, False, 0.0, None, 0.0, c.problem or NO_MATCH,
+                                duration_s=c.duration_s)
+                    for key, c in self.files.items()]
+        clues = {key: self.clues(key) for key in self.files}
+        judged = {key: self._judge(key, clues[key]) for key in self.files}
+        # one file for each episode; a strong claim beats a likely one, equal claims beat no one
+        for kind in ("strong", "likely"):
+            claims: dict[str, list[str]] = {}
+            for key, (verdict, code, _) in judged.items():
+                if verdict == kind:
+                    claims.setdefault(code, []).append(key)
+            rivals = [key for key, (verdict, _, _) in judged.items() if verdict == "likely"]
+            for code, keys in claims.items():
+                losers = keys if len(keys) > 1 else []
+                if kind == "strong":
+                    losers = losers + [key for key in rivals if judged[key][1] == code]
+                for key in losers:
+                    other = min(k for k in keys if k != key)
+                    judged[key] = ("unsure", code, f"Same episode as {self._other_name(other, key)}")
+
+        taken = {code for verdict, code, _ in judged.values() if verdict == "strong"}
+        guesses = self._guess([key for key, (verdict, code, _) in judged.items() if code is None],
+                              taken)
+        free = set(self.by_code) - taken
+        unsettled = [key for key, (verdict, _, _) in judged.items() if verdict != "strong"]
+        only_left = next(iter(free)) if len(free) == 1 and len(unsettled) == 1 else None
+
+        results = []
+        for key, file in self.files.items():
+            verdict, code, reason = judged[key]
+            if code is None:
+                guess = guesses.get(key)
+                fallback = NO_MATCH if self.compared else NOTHING_COMPARED
+                named = guess in {c.code for c in clues[key] if c.kind not in _NARROWING}
+                if guess is None or (not named and self.dialogue[key][guess] < GUESS_DIALOGUE
+                                     and self.summary[key][guess] < GUESS_SUMMARY):
+                    guess = only_left if key not in self.allow or only_left in self.allow[key] else None
+                    fallback = ONLY_LEFT if guess else fallback
+                if max(self.dialogue[key].values()) >= STRONG_DIALOGUE:
+                    fallback = TOO_CLOSE
+                unread = file.problem if not file.spoken else None
+                code, reason = guess, reason or unread or fallback
+            results.append(self._result(key, code, reason, verdict, clues[key]))
+        return results
+
+    def _guess(self, keys: list[str], taken: set[str]) -> dict[str, str]:
+        """The best overall fit for the files left over, one episode each."""
+        codes = [code for code in self.by_code if code not in taken]
+        if not keys or not codes:
+            return {}
+        ranks = [[self.rank(key, code) for code in codes] for key in keys]
+        rows, columns = linear_sum_assignment(ranks, maximize=True)
+        guesses = {keys[row]: codes[column] for row, column in zip(rows, columns)}
+        for row, key in enumerate(keys):  # equal files get equal guesses, whatever their order
+            if ranks.count(ranks[row]) > 1:
+                guesses[key] = codes[ranks[row].index(max(ranks[row]))]
+        return guesses
+
+    @staticmethod
+    def _best_two(scores: dict[str, float]) -> list[tuple[str | None, float]]:
+        ordered = sorted(scores.items(), key=lambda item: -item[1])[:2]
+        return ordered + [(None, 0.0)] * (2 - len(ordered))
+
+    def _result(self, key: str, code: str | None, reason: str, verdict: str,
+                clues: list[Clue]) -> MatchResult:
+        scores = self.dialogue[key]
+        others = {c: score for c, score in scores.items() if c != code and score > 0}
+        runner_up = max(others, key=others.get, default=None)
+        return MatchResult(
+            key, self.by_code.get(code), verdict == "strong", scores.get(code, 0.0),
+            self.by_code.get(runner_up), others.get(runner_up, 0.0), reason, verdict == "likely",
+            tuple(clues), self.files[key].duration_s)
+
+    @staticmethod
+    def _other_name(other: str, key: str) -> str:
+        """Discs reuse names, so add the folder when the file names are equal."""
+        a, b = PurePath(other), PurePath(key)
+        return f"{a.parent.name}/{a.name}" if a.name == b.name else a.name
+
+
+def solve(files: dict[str, FileClues], episodes: list[Episode],
+          references: References, show: str = "",
+          whole_show: list[Episode] | None = None) -> list[MatchResult]:
+    """`episodes` are the chosen seasons; `whole_show` is every season, to judge credits."""
+    return _Table(files, episodes, references, show, whole_show).solve()
+
+
+class StopDownloads(Exception):
+    """Raised by fetch to end downloading; what was found so far is kept."""
+
+
+@dataclass(frozen=True)
+class Outcome:
+    results: list[MatchResult]
+    downloaded: list[str]
+    stopped: bool
+    # file key -> its three likeliest episodes as (code, dialogue, summary)
+    top_scores: dict[str, list[tuple[str, float, float]]] = field(default_factory=dict)
+    # files that used every try while more episodes were left
+    out_of_tries: frozenset[str] = frozenset()
+    misfiled: frozenset[str] = frozenset()  # episodes with subtitles that weren't theirs
+
+
+def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
+                         references: References, fetch: Callable[[Episode], Known | None],
+                         skip_likely: bool = False, unavailable: Collection[str] = (),
+                         show: str = "", whole_show: list[Episode] | None = None,
+                         fetch_other: Callable[[Episode], Known | None] | None = None,
+                         no_others: Collection[str] = ()) -> Outcome:
+    """Download subtitles only to confirm the likeliest episodes of unsettled files.
+
+    `unavailable` holds codes recently found to have no usable subtitles, and `no_others`
+    those with no more versions. `fetch_other` gets a version not tried yet.
+    """
+    table = _Table(files, episodes, references, show, whole_show)
+    asked = table.unavailable = set(unavailable)
+    table.no_others = set(no_others if fetch_other else table.by_code)
+    tries = dict.fromkeys(files, 0)
+    downloaded: list[str] = []
+    results = table.solve()
+    row = {key: number for number, key in enumerate(files)}
+
+    def next_download(key: str) -> tuple[str, bool] | None:
+        """An episode, and whether to get another version of its subtitles."""
+        result = results[row[key]]
+        if result.strong or table.word_count[key] < FEWEST_WORDS:
+            return None
+        if check := table.next_check(key):
+            return check, check in table.versions
+        if (skip_likely and result.likely) or table.settled(key):
+            return None
+        doubtful = table.doubtful(key)
+        left = [e.code for e in episodes if e.code in table.allowed(key)
+                and e.code not in table.compared
+                and (e.code not in asked or table.can_try_another(e.code))]
+        if doubtful and (not left or table.points_to(key, doubtful[0])):
+            return doubtful[0], True
+        code = max(left, key=lambda code: table.rank(key, code), default=None)
+        return (code, code in table.versions) if code else None
+
+    stopped = False
+    try:
+        progress = True
+        while progress:
+            progress = False
+            for key in files:
+                wanted = next_download(key)
+                if wanted is None or tries[key] >= MAX_TRIES_PER_FILE:
+                    continue
+                code, other = wanted
+                known = (fetch_other if other else fetch)(table.by_code[code])
+                progress = True
+                asked.add(code)
+                if other and known is None:
+                    table.no_others.add(code)
+                tries[key] += 1
+                if known is not None:
+                    downloaded.append(code)
+                    table.add_reference(code, known)
+                    results = table.solve()
+    except StopDownloads:
+        stopped = True
+        results = [replace(r, reason=WAITING, likely=False)
+                   if tries[r.file_key] < MAX_TRIES_PER_FILE
+                   and next_download(r.file_key) is not None else r for r in results]
+    out_of_tries = frozenset(key for key in files if tries[key] >= MAX_TRIES_PER_FILE
+                             and next_download(key) is not None)
+    return Outcome(results, downloaded, stopped, {key: table.top_three(key) for key in files},
+                   out_of_tries, table.misfiled())
+
+
+def verdict(result: MatchResult) -> str:
+    """How sure the app is, and why, for the log."""
+    if result.reason == WAITING and not result.strong:
+        return "not settled. It needs subtitles to compare with, and they couldn't be downloaded."
+    return f"{'strong' if result.strong else 'likely' if result.likely else 'unsure'}. {result.reason}"

@@ -1,0 +1,181 @@
+# MediaSleuthID
+
+Works out which episode or movie each ripped video file is, and shows the evidence.
+It uses subtitles in the file, title cards, credits, speech and length, and downloads known
+subtitles only when those aren't enough. You approve each match, and the app then moves the
+file to your Finished folder under its proper name. Nothing moves until you approve it, and
+moves can be undone.
+
+It comes in three looks, which you choose at the first start or later in Settings:
+
+| The Case Board | Night Shift | The Paperback |
+|---|---|---|
+| ![Home in The Case Board](docs/looks/case-board.jpg) | ![Home in Night Shift](docs/looks/night-shift.jpg) | ![Home in The Paperback](docs/looks/paperback.jpg) |
+
+It names files you already have. It doesn't copy discs or remove copy protection.
+
+## Which way to run it
+
+- **On an Umbrel home server:** install it from the
+  [community app store](https://github.com/keenish27/mediasleuthid-umbrel), which has the directions.
+- **On your own computer:** follow Set up below.
+- **With Docker on another server:** not ready yet. The container expects a gateway in front of it that provides https
+  and guards the first login, as Umbrel's does.
+
+## Set up
+
+Needs Python 3.14 and ffmpeg.
+
+    python3.14 -m venv .venv
+    .venv/bin/pip install -e '.[dev]'
+
+Listening to files that have no subtitles needs a 75 MB speech model, once:
+
+    .venv/bin/hf download Systran/faster-whisper-tiny.en \
+        --revision 0d3d19a32d3338f10357c0889762bd8d64bbdeba --local-dir data/models/tiny.en
+
+After that it runs on this computer only. The app never downloads a model by itself.
+
+## Run the tests
+
+    .venv/bin/pytest -q
+
+## Start the app
+
+    .venv/bin/python -m mediasleuth
+
+Then open http://127.0.0.1:8484. Press Control-C in the terminal to stop it.
+
+The app runs in test mode: keys are held in memory only, so you enter them again
+on the Settings page each time it starts. Everything else is kept in `data/`.
+
+You need a free [TMDB](https://www.themoviedb.org/settings/api) key, and a free
+[OpenSubtitles](https://www.opensubtitles.com/en/consumers) account and key.
+
+### Your login
+
+The first time you open the app, you create its one login: a username and a password of at least
+10 characters. Nothing else opens before that. You stay signed in on a browser until you sign out in
+Settings, or don't open the app for 90 days. Restarting the app doesn't sign you out.
+
+To change your username or password, go to Settings, then Login.
+
+If you forget the password, run this in the folder you start the app from, and type a new one. The app may keep running.
+Every browser is signed out, and nothing else changes.
+
+    .venv/bin/python -m mediasleuth reset-password
+
+After five wrong passwords, each further one means a wait of a minute.
+
+Started this way, the app answers only on the computer it runs on. To open it from other devices, run it on a
+home server, as below.
+
+## On a home server
+
+`umbrel/` holds the app files for umbrelOS 2.1, and `Dockerfile` builds the container, with ffmpeg and the speech
+model inside. It is published as a community app store, with directions:
+https://github.com/keenish27/mediasleuthid-umbrel. It runs on Intel and AMD (tried on a real Umbrel) and on ARM (tried
+in a container only).
+
+- **Keys** are entered once and saved encrypted. What unlocks them is in a separate folder that is left out of
+  Umbrel's backups, so a copy of the database alone doesn't give them away.
+- **Folders:** in Umbrel, choose one folder for the app, also on an external drive. In the app, choose Input and
+  Finished inside it. Input may stand beside `TV Shows` and `Movies`.
+- **A drive that is away** is never taken for an empty folder. Connect it, then restart the app in Umbrel.
+- **The first visit** needs Umbrel's own login, so nobody else can create the app's. After that, only the app's login
+  is asked for. Each device warns about the certificate once, because Umbrel signs its own.
+- **A forgotten password:** in Umbrel, open Settings, App settings, MediaSleuthID, Advanced, Open terminal, and run
+  `reset-password`.
+- **Backups** hold a daily copy of the app's data, and seven days are kept. After a restore the app puts the newest one
+  back by itself, and you enter the keys again. Videos are not part of it.
+- **The time zone** is set in the app's settings in Umbrel.
+
+`python packaging/trial.py IMAGE` tries a built container with made-up videos. It needs Docker on Linux.
+`python packaging/small_arm.py IMAGE` checks that an ARM one also runs on a Raspberry Pi 4 or 5.
+
+## Use it
+
+After your login, the first start asks for a look, your folders and your keys. You can change them later in Settings.
+
+1. Put your videos in the Input folder, with a folder for each disc. The names matter:
+
+   | What you have | Good name | Hard to work out |
+   |---|---|---|
+   | TV disc | `Night Show S1 D1` | `DISC_1` |
+   | Movie | `Night Movie (1986)` | `NEW_FOLDER` |
+   | Movie file without a folder | `Night Movie (1986).mkv` | `title_t00.mkv` |
+
+2. Home has a card for each show and movie. Press Match on a card, or Match all. If the app can't tell
+   whether something is a show or a movie, its card asks.
+3. Review shows each match, how sure the app is and why. Edit match opens one file, where you can
+   choose the answer yourself. Select the matches that are right, then press Next: see new names.
+4. Look through the new names, then press the Rename and move button.
+5. History shows what was moved and renamed, with Undo. If something can't be undone, it says why.
+
+Files are named for Plex, as in
+`TV Shows/Atlantic Lighthouses/Season 01/Atlantic Lighthouses - S01E01 - Pilot.mkv`. The year
+is added to the show's name only when TMDB lists another show with the same name.
+
+A file already in Finished is only replaced if you select Replace the file that’s there. The old one is
+set aside in `.mediasleuth-replaced` until you delete it on the History page.
+
+### Movies
+
+When no show has a folder's name, or a file isn't in a folder, Home asks whether it is a movie. If you
+answer by mistake, press Not a movie? on its card. An answer for a folder covers the folders inside it too.
+
+A movie is looked up by its file name or its folder's name, so one of them needs to hold the title, as
+in `Moth (1995).mkv`. If neither does, choose the movie yourself on Review. The name is only used to
+search. A match is Strong only if the title on screen or known subtitles also say so.
+
+Settings has two ways to file movies:
+
+- A folder for each movie: `Movies/Moth (1995)/Moth (1995).mkv`
+- Straight in Movies: `Movies/Moth (1995).mkv`
+
+To file one part of a movie or an extra, press Edit match on Review:
+
+- For a part, choose the movie and which part it is. It becomes
+  `Movies/Moth (1995)/Moth (1995) - pt1.mkv`. Plex joins up to 8 parts of the same format.
+- For an extra, choose the movie and type a name. It becomes
+  `Movies/Moth (1995)/Featurettes/Bloopers.mkv`. Plex shows extras only for movies that have a folder.
+
+Not possible yet: finding the parts of a movie automatically, joining them, editions such as a
+director's cut, and Fix names for movies.
+
+## Fix names
+
+For a show that is already in your library, with wrong or swapped episode names.
+
+1. On Fix names, choose the show's folder, the one that holds its season folders, and press
+   Match. The present names are never used as a clue.
+2. Select the files whose match is right. Files that hold each other's names are marked as linked,
+   because they can only change together.
+3. Press Next: see new names, look through them, then press Rename. History has Undo.
+
+- Files are only renamed, inside that folder. Nothing is copied, replaced or deleted. The
+  show's folder keeps its name, and the files use it.
+- A subtitle file named after a video, such as `… .en.srt`, gets the video's new name too.
+  Pictures and `.nfo` files stay as they are.
+- Specials, extras and links are left alone.
+- During a swap, one file at a time has its old name plus `.mediasleuth-temp`. If the app or the
+  drive stops at that moment, Fix names offers to finish or to put the old names back. Without
+  the app, take `.mediasleuth-temp` off the end to get the old name.
+- The app adds a small hidden file, `.mediasleuth-finished`, to the show's folder at the first
+  rename, so that it can tell later that the right drive is connected.
+
+## Protected folders
+
+To make sure the app never moves anything in or out of a folder, list it in
+`data/protected-folders.txt`, one full path a line. Lines starting with `#` are ignored.
+
+## Help and changes
+
+Report a problem in this repository's Issues. Don't post your keys, or paths and logs that you want to keep private.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how the project is laid out and how a version is released.
+
+## License
+
+[MIT](LICENSE). The libraries it uses, and ffmpeg and the speech model in the container, have licenses of their own.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.

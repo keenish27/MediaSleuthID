@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{# One file: what the app found, and what it is. For Review and Fix names; `prefix` and `back` say which. #}
+{% from "_kit.html" import top, act, msg, still with context %}
+{% set current = "Home" if back == "Review" else back %}
+{% set body = "one" %}{% set r = item.row.result %}{% set thing = "movie" if movies else "episode" %}
+{% set list = "/review" if back == "Review" else "/fix" %}
+{% set ask = "What is this file?" if opened.short else "Is this " ~ opened.question ~ "?" if opened.question else "Which " ~ thing ~ " is this?" %}
+{% block title %}{{ ask }}{% endblock %}
+{% block page %}
+{% call top(ask) %}<p class="lead">{{ kit.name(item.row.file.path.name) }}{% if opened.short and opened.lasts %}, {{ opened.lasts }}.{% if opened.movie_lasts %} {{ opened.question }} is {{ opened.movie_lasts }}.{% endif %}{% elif item.row.file.folder %}, from {{ kit.name(item.row.file.folder) }}{% endif %}</p>{% endcall %}
+<form method="post" action="{{ prefix }}/{{ item.id }}/pick">
+{# The Enter key presses a form's first button. #}
+<button class="vh" tabindex="-1" aria-hidden="true">Save match</button>
+{% call act(choose, "This doesn’t rename the file yet.") %}<a class="btn second" href="{{ list }}#file-{{ item.id }}">Back to {{ back }}</a>{% if item.row.pick %}<button class="btn second nph" formaction="{{ prefix }}/{{ item.id }}/clear">Undo my choice</button>{% endif %}<button class="btn main" name="use" value="1">Save match</button>{% endcall %}
+{% set top_error = opened.error if not opened.at else "" %}
+{% if top_error or opened.problem or nothing_new %}<div class="notes"><div class="w">
+{% if top_error or opened.problem %}{% call msg("problem", not opened.at) %}<p><strong>{{ (top_error or opened.problem)|said }}</strong>{% if not top_error and not movies %} You can still type a name.{% endif %}</p>{% endcall %}{% endif %}
+{% if nothing_new %}{% call msg("note") %}<p role="alert"><strong>Nothing has changed for this file,</strong> so the app would give the same answer. You can choose the answer yourself.</p><p class="acts"><input type="hidden" name="anyway" value="1"><button class="btn" formaction="/review/rerun" name="only" value="{{ item.id }}">Match it again anyway</button></p>{% endcall %}{% endif %}</div></div>{% endif %}
+<div class="w ph2"><div class="sheet one2">
+<section aria-labelledby="ans" class="asks2"><div class="glance">{{ still(prefix, item) }}<div>{{ kit.sure(item.kind) }} <p class="why2">{{ reason|said }}</p><a href="#oc">See all the clues</a></div></div><h2 id="ans">Your answer</h2>{% if movies %}{{ movie_answers() }}{% else %}{{ episode_answers() }}{% endif %}{% if item.row.pick %}<p class="ph acts"><button class="btn" formaction="{{ prefix }}/{{ item.id }}/clear">Undo my choice</button></p>{% endif %}</section>
+<section aria-labelledby="oc"><h2 id="oc">What the app found</h2>
+<p>{{ kit.sure(item.kind) }} {{ kit.sure_tip() }}</p><p>{{ reason|said }}{% for note in item.notes %} {{ note }}{% endfor %}</p>
+{% if prefix == "/review" and item.row.pick and not away %}<p>Matching again skips this file, because you chose it. To let the app try, press Undo my choice, then Match this file again.</p>{% endif %}
+{% if opened.frames %}<ul class="four2">{% for n in opened.frames %}<li><img src="{{ prefix }}/{{ item.id }}/frame/{{ n }}.jpg?v={{ item.row.file.mtime_ns }}" alt="Picture {{ n }} of {{ opened.frames|length }} from {{ item.row.file.path.name }}" width="320" height="180"></li>{% endfor %}</ul>{% else %}<p>No pictures could be read from this file.</p>{% endif %}
+<ul class="clist">{% for kind, name, state, says in opened.clues %}<li>{{ kit.clue(kind, state) }}<div><h3>{{ name }}</h3><p>{{ says }}</p></div></li>{% endfor %}</ul>
+{% if opened.lines %}<details><summary>{{ kit.icon("chevron") }}First lines that are spoken</summary><ul class="said">{% for line in opened.lines %}<li>“{{ line }}”</li>{% endfor %}</ul></details>{% endif %}
+{% if opened.screen %}<details><summary>{{ kit.icon("chevron") }}Text on screen near the start</summary><ul class="said">{% for line in opened.screen %}<li>{{ line }}</li>{% endfor %}</ul></details>{% endif %}
+<details><summary>{{ kit.icon("chevron") }}Details</summary><dl class="more">
+{% if r.episode and not movies %}<dt>Known subtitles in common</dt><dd>{% if r.episode.short in item.row.group.missing_references %}Not compared{% else %}{{ "%.0f"|format(r.dialogue * 100) }}%{% endif %}</dd>{% endif %}
+<dt>Next best</dt><dd>{% if r.runner_up %}{{ r.runner_up.label }}, {{ "%.0f"|format(r.runner_up_dialogue * 100) }}%{% else %}None{% endif %}</dd>
+<dt>{{ thing|capitalize }}s not compared</dt><dd>{{ item.row.group.missing_references|join(", ") or "None" }}</dd></dl></details>
+{% if prefix == "/review" and not item.row.pick and not away and not nothing_new %}<p class="acts"><button class="btn small" formaction="/review/rerun" name="only" value="{{ item.id }}">Match this file again</button></p>{% endif %}</section>
+</div></div></form>
+{% endblock %}
+{% set choose %}{% if opened.at %}{{ kit.icon("needs-a-look") }}{% endif %}Choose what this file is{% endset %}
+{% macro got(have) %}{% if have %} <span class="got">You already have this one</span>{% endif %}{% endmacro %}
+{% macro unknown(name) %}{% if opened.suggested %}<label class="pickl"><input type="radio" name="{{ name }}" value="unknown"><span><b>I don’t know</b> The app stops suggesting {{ opened.suggested }}.</span></label>{% endif %}{% endmacro %}
+{% macro extra(where) %}<span class="fldw xn"><label for="typed">Its name</label><input class="fld" id="typed" type="text" name="typed" maxlength="200" value="{{ opened.typed }}" aria-describedby="typed-hint"><span class="hint" id="typed-hint">For example, Bloopers. It goes in the {{ where }}’s Featurettes folder, where Plex looks for extras.</span></span>{% endmacro %}
+{% macro episode_answers() %}{% set first = opened.guesses[0].code if opened.guesses else "S01E01" %}{% set on = opened.chosen[0] if opened.chosen else "" %}{% call question("episode", "Which episode", true) %}
+{% for e in opened.guesses %}<label class="pickl"><input type="radio" name="episode" value="{{ e.code }}"{% if on == e.code %} checked{% endif %}><span><b>{{ "Yes, it’s" if loop.first else "It’s" }} {{ e.label }}</b>{{ got(e.code in opened.approved) }} {{ e.overview }}</span></label>{% endfor %}
+{% if opened.episodes %}<details class="pick1"{% if not opened.guesses or on in opened.episodes|map(attribute="code") %} open{% endif %}><summary>{{ kit.icon("chevron") }}<span><b>{{ "No, it’s another episode" if opened.guesses else "Choose the episode" }}</b> {{ "The other" if opened.guesses else "All" }} {{ opened.episodes|length }} episode{{ "" if opened.episodes|length == 1 else "s" }}</span></summary>
+{% for e in opened.episodes %}<label class="pickl"><input type="radio" name="episode" value="{{ e.code }}"{% if on == e.code %} checked{% endif %}><span><b>{{ e.label }}</b>{{ got(e.code in opened.approved) }} {{ e.overview }}</span></label>{% endfor %}</details>{% endif %}
+<details class="pick1 else"{% if opened.typed %} open{% endif %}><summary>{{ kit.icon("chevron") }}<span><b>It’s something else</b> Such as an extra or a movie</span></summary>
+<label class="pickl"><input type="radio" name="episode" value="typed"{% if opened.typed %} checked{% endif %}><span><b>An extra or another video</b></span></label>{{ extra("show") }}
+{% if folder_page %}<p class="hint"><a href="{{ folder_page }}">It’s a movie? Change your answer</a></p>{% endif %}</details>
+{{ unknown("episode") }}{% endcall %}
+<label class="pickl two1"><input type="checkbox" name="next" value="1"{% if opened.chosen|length > 1 %} checked{% endif %}><span><b>This video has two episodes in it</b> Common with hour-long premieres and finales. Choose the first one above. Both numbers go in the name, such as {{ first }}-E{{ "%02d"|format(first[-2:]|int + 1) }}.</span></label>{% endmacro %}
+{% macro movie(m, words) %}<label class="pickl"><input type="radio" name="movie" value="{{ m.id }}"{% if m.id == opened.chosen %} checked{% endif %}><span><b>{{ words }}{{ m.label }}</b>{% if not opened.short %}{{ got(m.finished) }}{% endif %} <span class="plot">{{ m.overview }}</span></span></label>{% endmacro %}
+{# A question, with what is wrong with its answer. #}
+{% macro question(name, title, hide=false) %}{% set bad = opened.error and opened.at == name %}<fieldset class="ask1{{ " is" if name == "is" }}{{ " bad" if bad }} else" id="ask-{{ name }}"><legend class="{{ "vh" if hide else "oh" }}">{{ title }}</legend>{% if bad %}<p class="wrong" role="alert" tabindex="-1" autofocus>{{ kit.icon("needs-a-look") }}<span>{{ opened.error|said }}</span></p>{% endif %}{{ caller() }}</fieldset>{% endmacro %}
+{% macro movie_answers() %}{% if opened.short %}{{ what_it_is() }}{{ which_movie() }}{% else %}{{ which_movie() }}{{ what_it_is() }}{% endif %}
+{% if folder_page %}<p class="hint"><a href="{{ folder_page }}">Not a movie? Change your answer</a></p>{% endif %}{% endmacro %}
+{% macro which_movie() %}{% set known = opened.movies|selectattr("id", "in", opened.known)|list %}{% set found = opened.movies|rejectattr("id", "in", opened.known)|list %}{% set short = opened.short %}
+{% call question("movie", "Of which movie" if short else "Which movie", not short) %}
+{% for m in known %}{{ movie(m, "" if short else "Yes, it’s " if loop.first else "It’s ") }}{% endfor %}
+<details class="pick1"{% if not known or opened.searched or opened.chosen in found|map(attribute="id") %} open{% endif %}><summary>{{ kit.icon("chevron") }}<span><b>{{ "Choose the movie" if not known else "Another movie" if short else "No, it’s another movie" }}</b> Search for it by name</span></summary>
+<div class="find"><span class="fldw"><label for="q-text">Search for {{ "another" if known else "the" }} movie</label><input type="hidden" name="q-was-{{ item.id }}" value="{{ opened.q }}"><input class="fld" id="q-text" type="search" name="q-{{ item.id }}" maxlength="200" value="{{ opened.q }}"></span><button class="btn" formaction="{{ prefix }}/open" name="open" value="{{ item.id }}">Search</button></div>
+{% for m in found %}{{ movie(m, "") }}{% endfor %}</details>
+{{ unknown("movie") }}{% endcall %}{% endmacro %}
+{% macro what_it_is() %}{% set what = opened.what %}{% call question("is", "This file is") %}
+<label class="pickl"><input type="radio" autocomplete="off" name="is" value="whole"{% if what == "whole" %} checked{% endif %}><span><b>The whole movie</b>{% if opened.short %}{{ got(opened.movies|selectattr("id", "equalto", opened.chosen)|selectattr("finished")|first) }}{% endif %}</span></label>
+<label class="pickl"><input type="radio" autocomplete="off" name="is" value="part"{% if what == "part" %} checked{% endif %}><span><b>One part of it</b> For a movie split over several files</span></label><span class="fldw xp"><label for="part">Which part</label><select class="fld" id="part" name="part">{% for n in opened.parts %}<option value="{{ n }}"{% if n == opened.part %} selected{% endif %}>Part {{ n }}</option>{% endfor %}</select></span>
+<label class="pickl"><input type="radio" autocomplete="off" name="is" value="extra"{% if what == "extra" %} checked{% endif %}><span><b>An extra</b> Such as a trailer or an interview</span></label>{{ extra("movie") }}{% endcall %}{% endmacro %}

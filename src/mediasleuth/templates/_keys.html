@@ -1,0 +1,34 @@
+{# The key fields and how to get each key, for setup and Settings. `entered` holds the names of keys that are there. #}
+{% macro out(text, to) %}<a href="{{ to }}" target="_blank" rel="noreferrer">{{ text }}{{ kit.icon("open-tab") }}</a>{% endmacro %}
+{# `about` is the id of a problem that is shown elsewhere. #}
+{% macro field(name, label, kind="password", problem="", about="", focus=true) %}{% set hint = "Your username, not your email address. It’s on your profile at opensubtitles.com." if name == "os_user" %}<p class="fldw"><label for="{{ name }}">{{ label }}</label>{% if hint %}<span class="hint" id="{{ name }}-hint">{{ hint }}</span>{% endif %}<input class="fld" id="{{ name }}" name="{{ name }}" type="{{ kind }}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"{% if problem or about %} aria-invalid="true"{% endif %}{% if hint or problem or about %} aria-describedby="{{ [name ~ "-hint" if hint, about or (name ~ "-problem" if problem)]|select|join(" ") }}"{% endif %}{% if (problem or about) and focus %} autofocus{% endif %}></p>
+{% if problem %}<p class="wrong" id="{{ name }}-problem">{{ kit.icon("problem") }}<span>{{ problem }}</span></p>{% endif %}{% endmacro %}
+{# A key that is there can be replaced or removed; one that isn't has its field open. #}
+{% macro key(name, label, problem="", kind="password") %}{% if name in entered and not problem %}
+<div class="have"><p>{{ kit.icon("check") }}<span><strong>{{ label }}</strong><br>{{ server.keys_kept if server.production else "Entered, until the app is closed" }}</span></p><button class="btn small" name="forget" value="{{ name }}" aria-label="Remove the {{ label }}">Remove</button></div>
+<details><summary>{{ kit.icon("chevron") }}Replace<span class="vh"> the {{ label }}</span></summary>{{ field(name, "New " ~ label, kind) }}</details>
+{% else %}{{ field(name, label, kind, problem) }}{% endif %}{% endmacro %}
+{% macro tmdb(problem="") %}<div class="sheet"><h3>{{ kit.icon("key") }}TMDB {{ kit.tip("TMDB", [("TMDB", "A free database of shows and movies. The app uses it to look up titles, credits and lengths.")]) }}</h3>
+<p>Needed. It has the titles, credits and lengths.</p>
+<details><summary>{{ kit.icon("chevron") }}How to get a TMDB key</summary><ol class="how2">
+<li>Create a free account at {{ out("themoviedb.org", "https://www.themoviedb.org") }}, or sign in. (Opens in a new tab.)</li>
+<li>Open {{ out("your TMDB API page", "https://www.themoviedb.org/settings/api") }} and ask for a key for personal use.</li>
+<li>Copy the API key and paste it below. The longer API Read Access Token works too.</li></ol></details>
+{{ key("tmdb_key", "TMDB key", problem) }}</div>{% endmacro %}
+{% macro opensubtitles(problem="", login="", ask="") %}{% set needs = login or os_login == "needed" or "os_user" in entered or "os_password" in entered %}
+{# What a problem with the login is about: the part that is missing, or both parts when they were refused. #}
+{% set wrong = ["os_user", "os_password"]|reject("in", entered)|list or ["os_user", "os_password"] %}<div class="sheet"><h3>{{ kit.icon("key") }}OpenSubtitles {{ kit.tip("OpenSubtitles", [("OpenSubtitles", "A library of subtitles. The app compares them with what is said in your file, only when other clues aren’t enough. Free accounts have a daily download limit.")]) }}</h3>
+<p>Recommended. Without it, more files end up Unsure, or stop until there are subtitles to compare.</p>
+<details><summary>{{ kit.icon("chevron") }}How to get an OpenSubtitles key</summary><ol class="how2">
+<li>Create a free account at {{ out("opensubtitles.com", "https://www.opensubtitles.com") }}, or sign in. (Opens in a new tab.)</li>
+<li>Open {{ out("your OpenSubtitles API page", "https://www.opensubtitles.com/en/consumers") }} and add a consumer. Any name will do. Turn on anonymous downloads there if you don’t want to give the app your login.</li>
+<li>Copy its API key and paste it below.</li></ol></details>
+{{ key("os_key", "OpenSubtitles key", problem) }}
+<fieldset class="oslog"{% if ask %} aria-describedby="os_login-problem"{% endif %}><legend>Can this key download without a login?</legend>
+<p>OpenSubtitles calls this anonymous downloads. You turn it on for each key, on {{ out("your OpenSubtitles API page", "https://www.opensubtitles.com/en/consumers") }}.</p>
+{% if ask %}<p class="wrong" id="os_login-problem">{{ kit.icon("problem") }}<span>{{ ask }}</span></p>{% endif %}
+<div class="answers"><div class="ans"><label class="pickl"><input type="radio" name="os_login" value="none"{% if os_login == "none" and not needs %} checked{% endif %}{% if ask %} autofocus{% endif %}><span><b>Yes, I turned that on</b>Nothing more to enter.</span></label></div>
+<div class="ans"><label class="pickl"><input type="radio" name="os_login" value="needed"{% if needs %} checked{% endif %}><span><b>No, or I’m not sure</b>Enter your OpenSubtitles username and password.</span></label>
+<div class="osin"><div>{% if login %}<p class="wrong" id="login-problem">{{ kit.icon("problem") }}<span>{{ login }}</span></p>{% endif %}
+{% for name, label, kind in (("os_user", "OpenSubtitles username", "text"), ("os_password", "OpenSubtitles password", "password")) %}{% if login and name in wrong %}{{ field(name, label, kind, about="login-problem", focus=name == wrong[0]) }}{% else %}{{ key(name, label, kind=kind) }}{% endif %}{% endfor %}</div></div></div></div></fieldset></div>{% endmacro %}
+{% macro promise() %}<p class="note">{% if server.production %}Keys are saved encrypted on {{ server.place }}, so you enter them once.{% else %}Keys are kept until the app is closed. Then you enter them again.{% endif %} Each one is sent only to the service it belongs to.</p>{% endmacro %}

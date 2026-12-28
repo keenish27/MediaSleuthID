@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_kit.html" import top, act, msg, count with context %}
+{% set current = "Home" if movies else "Fix names" %}{% set body = "group" %}
+{% set marked = movies and movies.mark is not none %}
+{% set own = marked and movies.mark == folder %}{% set total = files|length + (movies.inside if movies else 0) %}
+{% set undo = "This isn’t a movie" if total == 1 else "These aren’t movies" %}{% set wrong = "Not a movie?" if total == 1 else "Not movies?" %}
+{% block title %}{{ wrong if marked else "What’s in this folder?" if movies else "Which show is this?" }}{% endblock %}
+{% block page %}
+{% call top(wrong if marked else "What are these files?" if not folder else "What’s in this folder?" if movies else "Which show is this?") %}
+<p class="lead">{% if folder %}{{ kit.path(folder) }}{% else %}Files that aren’t in a folder{% endif %}, {{ count(files|length, "file") }}{% if movies and movies.inside %}, and {{ movies.inside }} more in the folders inside{% endif %}</p>
+{% endcall %}
+{% set ready = not movies_only and show and seasons %}
+{% call act("Change your answer" if marked else "Choose the seasons, then save" if ready else "Say what these files are", "This renames nothing." if marked else "This renames nothing. It tells the app what to compare the files with.") %}<a class="btn second" href="{{ back }}">Back to {{ "Home" if movies else "Fix names" }}</a>{% if ready %}<button class="btn main" form="save">Save show and seasons</button>{% elif own %}<button class="btn main" form="undo">{{ undo }}</button>{% endif %}{% endcall %}
+{% if error %}<div class="notes"><div class="w">{% call msg("problem") %}<p>{{ error|said }}</p>{% endcall %}</div></div>{% endif %}
+{% if movies %}<section class="set" aria-label="Show or movies"><div class="w"><div class="sheet">
+{% if marked %}
+<p class="lead"><strong>You told the app that {{ "this is a movie" if total == 1 else "these are movies" }}.</strong>{% if not own %} Everything in <a href="/group/{{ movies.mark|urlencode }}">{{ kit.name(movies.mark) }}</a> is. If this folder holds a show instead, choose it below.{% endif %}</p>
+<ul class="found">{% for file in files[:12] %}<li><span>{{ kit.name(file.path.name) }}</span></li>{% endfor %}</ul>{% if files|length > 12 %}<p>And {{ files|length - 12 }} more.</p>{% endif %}
+{% if own %}<h2>If that was a mistake</h2><ul class="cases">
+<li><strong>{{ "It’s an episode" if total == 1 else "They’re episodes" }} of a show:</strong> {% if not movies_only %}choose the show and its seasons below, then save.{% elif folder %}press “{{ undo }}”, then choose the show for each folder on Home.{% else %}press “{{ undo }}”, then put {{ "it" if total == 1 else "them" }} in a folder named after the show and season, such as Show Name S1 D1. The app looks up the show by that name.{% endif %}</li>
+<li><strong>{{ "It’s" if total == 1 else "They’re" }} neither, such as a home video:</strong> press “{{ undo }}”, then “Leave {{ "it" if total == 1 else "them" }} alone” on Home. The app won’t rename or move {{ "it" if total == 1 else "them" }}.</li></ul>
+<form method="post" id="undo"{% if ready %} class="acts after"{% endif %}><input type="hidden" name="kind" value="none">{% if ready %}<button class="btn">{{ undo }}</button>{% endif %}</form>{% endif %}
+{% else %}
+<div class="either">{% if movies_only %}<p>{% if folder %}To choose a show, open the folder that holds its files.{% else %}Episodes need a folder for each disc, because its name is used to find the show.{% endif %}</p>{% endif %}
+<form method="post"><input type="hidden" name="kind" value="movie"><button class="btn">{{ kit.icon("file") }}These are movies</button></form></div>
+{% if movies.above %}<p class="hint">To mark everything in {{ kit.path(movies.above) }} at once, open <a href="/group/{{ movies.above|urlencode }}">that folder</a>.</p>{% endif %}
+{% endif %}</div></div></section>{% endif %}
+{% if not movies_only %}<section class="set" id="show" aria-labelledby="which"><div class="w"><div class="sheet"><h2 id="which">Which show is it?</h2>
+<form method="get" class="find"><p class="fldw"><label for="q">Show</label><input class="fld" id="q" type="search" name="q" value="{{ q }}"></p><button class="btn">Search</button></form>
+{% if shows|length > 1 %}<h3>Found</h3><ul class="found">
+{% for found in shows %}{% set on = show and found.id == show.id %}<li{% if on %} class="on"{% endif %}><span>{{ found.name }}{% if found.year %} ({{ found.year }}){% endif %}</span>{% if on %}<strong>{{ kit.icon("check") }}Chosen</strong>{% else %}<a href="?q={{ q|urlencode }}&amp;show={{ found.id }}#show" aria-label="Choose {{ found.name }}{% if found.year %} ({{ found.year }}){% endif %}">Choose</a>{% endif %}</li>{% endfor %}</ul>
+{% elif not show and not error %}<p><strong>No show found.</strong> Try a shorter name.</p>{% endif %}
+{% if show and seasons %}<h3>Which seasons of {{ show.name }}{% if show.year %} ({{ show.year }}){% endif %} could these files be from?</h3><p>Select every season that is possible. Fewer seasons give better matches.</p>
+<form method="post" id="save"><input type="hidden" name="tmdb_id" value="{{ show.id }}"><input type="hidden" name="show" value="{{ show.name }}">
+<div class="seasons">{% for season in seasons %}<label class="pickl"><input type="checkbox" name="seasons" value="{{ season.number }}"{% if season.number in picked %} checked{% endif %}><span><strong>{{ season.name }}</strong>, {{ count(season.episodes, "episode") }}</span></label>{% endfor %}</div></form>{% endif %}
+{% if episodes %}<details><summary>{{ kit.icon("chevron") }}Episodes in these seasons</summary><ul class="found">{% for e in episodes %}<li><span><b>{{ e.code }}</b> {{ e.title }}</span>{% if e.runtime_min %}<span>{{ e.runtime_min }} minutes</span>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+</div></div></section>{% endif %}
+{% endblock %}

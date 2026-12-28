@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mediasleuth"
+version = "0.1.5"
+description = "Works out which episode or movie each ripped video file is."
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "jinja2",
+    "python-multipart",
+    "httpx",
+    "scipy",
+    "rapidocr",
+    "onnxruntime",
+    "faster-whisper",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+server = ["cryptography"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mediasleuth = ["templates/*.html", "static/*", "static/*/*", "static/*/art/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["real_work: works out saved passwords at full strength"]
+filterwarnings = [
+    # Starlette's test client suggests a different HTTP library; httpx still works
+    "ignore:Using `httpx` with `starlette.testclient`",
+]

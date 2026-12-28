@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-look="{{ kit.look.slug }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{% block refresh %}{% endblock %}
+<title>{% block title %}{% endblock %} · MediaSleuthID</title>
+<link rel="stylesheet" href="{{ kit.file("style.css") }}">
+<link rel="stylesheet" href="{{ kit.shared("app.css") }}">
+</head>
+<body class="{{ body|default("plain") }}{% if no_menu %} nomenu{% endif %}"><a class="skip" href="#main">Skip to main content</a>
+<header class="top"><div class="w">{% if no_menu %}<span class="brand" role="img" aria-label="MediaSleuthID">{{ kit.logo }}</span>{% else %}<a class="brand" href="/" aria-label="MediaSleuthID, Home">{{ kit.logo }}</a>{% endif %}
+{% if mode == "test" %}<span class="mode">Test mode</span>{% endif %}
+{% if not no_menu %}<nav aria-label="Main"><ul>
+{% for name, icon, to in (("Home", "home", "/"), ("Fix names", "fix-names", "/fix"), ("History", "history", "/history"), ("Settings", "settings", "/settings")) %}
+<li class="n{{ loop.index0 }}"><a href="{{ to }}"{% if name == current|default("Home") %} aria-current="page"{% endif %}>{{ kit.icon(icon) }}<span>{{ name }}</span></a></li>
+{% endfor %}</ul></nav>{% endif %}</div></header>
+<main id="main">{% block page %}<div class="w old">{% block main %}{% endblock %}</div>{% endblock %}</main>
+<footer><div class="w"><p>Episode and movie information comes from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div></footer>
+</body>
+</html>

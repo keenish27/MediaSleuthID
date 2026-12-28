@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip, msg with context %}
+{% from "_login.html" import field, forgot with context %}
+{% set no_menu = true %}{% set body = "setup2 door" %}
+{% block title %}Sign in{% endblock %}
+{% block page %}
+{% call strip("a") %}<h1>Sign in</h1><p class="lead">Use the login you made for MediaSleuthID.</p>{% endcall %}
+<div class="w ph2 onekey"><form class="sheet" method="post" action="/signin"><input type="hidden" name="next" value="{{ next }}">
+{% if problem %}{% call msg("problem", focus=false) %}<p id="why"><strong>{{ problem }}</strong></p>{% endcall %}
+{% elif ended %}{% call msg("note") %}<p>You were signed out, so that button did nothing. Sign in and try again.</p>{% endcall %}
+{% elif made %}{% call msg("note") %}<p>This app already has a login. Sign in with it.</p>{% endcall %}
+{% elif out %}{% call msg("done") %}<p><strong>You’re signed out.</strong></p>{% endcall %}{% endif %}
+{{ field("username", "Username", "username", username, kind="text", focus=not problem) }}
+{{ field("password", "Password", "current-password", focus=problem, by="why" if problem else "") }}
+<p class="go"><button class="btn main">Sign in</button></p>
+{{ forgot("Forgot your password?") }}</form></div>
+{% endblock %}

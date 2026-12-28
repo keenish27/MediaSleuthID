@@ -1,0 +1,249 @@
+"""OpenSubtitles: find and download the known subtitles of an episode or movie.
+
+Other code should rely only on models.SubtitleSource, so that another service
+can be added later.
+"""
+
+import time
+from collections.abc import Collection
+from datetime import UTC, datetime
+
+import httpx
+
+from .matching import StopDownloads, last_cue_seconds, words
+from .models import Movie, NoUsableSubtitles, Reference, Title
+from .tmdb import USER_AGENT, ServiceError
+
+HOSTS = ("api.opensubtitles.com", "vip-api.opensubtitles.com")
+MAX_FILE_BYTES = 5 * 1024 * 1024
+RATE_LIMIT_WAIT_S = 10
+LONGEST_RESET_S = 26 * 3600  # the limit is daily, so a later time is a mistake
+MIN_WORDS = 100  # anything shorter is an error page or a stub, not an episode
+MAX_FILES_PER_EPISODE = 2  # each one uses a download
+
+IN_SETTINGS = " Check it in Settings."  # left out where the login is entered
+BAD_LOGIN = f"OpenSubtitles didn't accept the login.{IN_SETTINGS}"
+BAD_KEY = "OpenSubtitles didn't accept the key. Check it in Settings."
+LOGIN_NEEDED = ("OpenSubtitles needs a login to download with this key. Enter your username and "
+                "password in Settings, or allow downloads without a login on its website.")
+HOW_TO_ALLOW = ("OpenSubtitles refused the download, because your key isn't allowed to download without a login. To fix it, "
+                "turn on anonymous downloads for your key on the OpenSubtitles website, or enter your username and "
+                "password in Settings.")
+DOWN = "OpenSubtitles isn't responding. Try again later."
+BUSY = "OpenSubtitles is limiting requests. Try again later."
+
+
+class LoginRefused(ServiceError):
+    """`said` is the service's own reason, if it gave one that is safe to show."""
+
+    STARTS = "OpenSubtitles didn't accept the login."
+
+    def __init__(self, said: str = ""):
+        super().__init__(BAD_LOGIN)
+        self.said = said
+
+    def help(self, user: str) -> str:
+        """What to check when a login that was just entered isn't accepted. It never repeats the login."""
+        said = f" It says: “{self.said}”." if self.said else ""
+        if "@" in user:
+            return (f"{self.STARTS}{said} You entered an email address, and it wants your username. "
+                    "You can see it on your profile at opensubtitles.com.")
+        return (f"{self.STARTS}{said} Check that you can sign in at opensubtitles.com with this "
+                "username. An account from the older opensubtitles.org is a separate one.")
+
+
+def _own_words(response: httpx.Response, secrets: Collection[str | None]) -> str:
+    """The reason in a refusal, on one line. Empty if there is none, or if it repeats something that was sent."""
+    try:
+        said = response.json().get("message")
+    except (ValueError, AttributeError):
+        return ""
+    if not isinstance(said, str) or any(secret and secret.casefold() in said.casefold() for secret in secrets):
+        return ""
+    return " ".join("".join(c if c.isprintable() else " " for c in said).split())[:160].rstrip(".")
+
+
+def explained(stopped: str) -> str:
+    """What went wrong with the downloads, and how to fix it. `stopped` is as saved with a matching."""
+    return HOW_TO_ALLOW if stopped == LOGIN_NEEDED else stopped
+
+
+class QuotaReached(StopDownloads):
+    def __init__(self, reset_time: str | None = None, resets_utc: float | None = None):
+        super().__init__("The OpenSubtitles download limit has been reached.")
+        self.reset_time = reset_time  # in the service's words, such as "7 hours"
+        self.resets_utc = resets_utc
+
+
+class OpenSubs:
+    def __init__(self, key: str, user: str | None, password: str | None,
+                 client: httpx.Client | None = None, sleep=time.sleep):
+        self.remaining: int | None = None
+        self._reset_time: str | None = None
+        self._resets_utc: float | None = None
+        self._key, self._user, self._password = key, user, password
+        self._client = client or httpx.Client()
+        self._file_client = client or httpx.Client()  # never given the key or token
+        self._sleep = sleep
+        self._host = HOSTS[0]
+        self._token: str | None = None
+        self._last_call = float("-inf")
+
+    def login(self) -> None:
+        """Without a username, only check the key; the service allows it fewer or more
+        downloads depending on the key's own settings."""
+        if not (self._key.isascii() and self._key.isprintable()):
+            raise ServiceError(BAD_KEY)  # it can't even be sent
+        if not self._user:
+            self._body(self._call("GET", "/infos/formats"))
+            return
+        response = self._call("POST", "/login", json={
+            "username": self._user, "password": self._password})
+        if response.status_code in (400, 401):
+            raise LoginRefused(_own_words(response, (self._user, self._password, self._key)))
+        body = self._body(response)
+        host = str(body.get("base_url", "")).removeprefix("https://").split("/")[0]
+        if host not in HOSTS or not body.get("token"):
+            raise ServiceError(DOWN)
+        self._host, self._token = host, body["token"]
+        user = self._body(self._call("GET", "/infos/user")).get("data", {})
+        self.remaining = user.get("remaining_downloads")
+
+    def fetch(self, tmdb_id: int, episode: Title,
+              skip: Collection[str] = ()) -> Reference | None:
+        """None means none exist. Raises NoUsableSubtitles when the files are no good."""
+        found = [entry for entry in self._search(tmdb_id, episode)
+                 if (entry.get("release") or "") not in skip]
+        for chosen in found[:MAX_FILES_PER_EPISODE]:
+            if self.remaining is not None and self.remaining <= 0:
+                raise QuotaReached(self._reset_time, self._resets_utc)
+            link = self._request_download(chosen["files"][0]["file_id"])
+            srt = self._read_file(link)
+            if srt and last_cue_seconds(srt) is not None and len(words(srt)) >= MIN_WORDS:
+                return Reference(srt, chosen.get("release") or "")
+        if found:
+            raise NoUsableSubtitles
+        return None
+
+    def _search(self, tmdb_id: int, episode: Title) -> list[dict]:
+        """Usable entries, most downloaded first."""
+        # the service asks for alphabetical order, which avoids a redirect
+        response = self._call("GET", "/subtitles", params={
+            "languages": "en", "tmdb_id": tmdb_id, "type": "movie"} if isinstance(episode, Movie) else {
+            "episode_number": episode.number, "languages": "en",
+            "parent_tmdb_id": tmdb_id, "season_number": episode.season})
+        found = [entry.get("attributes", {}) for entry in self._body(response).get("data", [])]
+        usable = [a for a in found if self._usable(a, episode)]
+        return sorted(usable, key=lambda a: -(a.get("download_count") or 0))
+
+    @staticmethod
+    def _usable(entry: dict, episode: Title) -> bool:
+        details = entry.get("feature_details") or {}
+        if isinstance(episode, Movie):
+            right = (str(details.get("feature_type")).lower() == "movie"
+                     and str(details.get("tmdb_id")) == str(episode.tmdb_id))
+        else:
+            right = (details.get("season_number") == episode.season
+                     and details.get("episode_number") == episode.number)
+        return (not any(entry.get(flag) for flag in
+                        ("ai_translated", "machine_translated", "foreign_parts_only"))
+                and len(entry.get("files") or []) == 1 and right)
+
+    def _request_download(self, file_id: int) -> str:
+        response = self._call("POST", "/download", json={"file_id": file_id})
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        body = body if isinstance(body, dict) else {}
+        left = body.get("remaining")
+        self._resets_utc = _utc_seconds(body.get("reset_time_utc")) or self._resets_utc
+        # the published API doesn't say which status means "limit reached"
+        if response.status_code == 406 or (
+                response.status_code != 200 and isinstance(left, int) and left <= 0):
+            self.remaining = 0
+            raise QuotaReached(body.get("reset_time") or self._reset_time, self._resets_utc)
+        if response.status_code in (401, 403) and not self._token:
+            raise ServiceError(LOGIN_NEEDED)
+        link = self._body(response).get("link")
+        self._reset_time = body.get("reset_time") or self._reset_time
+        if isinstance(left, int):
+            self.remaining = left
+        elif self.remaining is not None:
+            self.remaining -= 1
+        return str(link or "")
+
+    def _read_file(self, link: str) -> str | None:
+        """None means this one file is no good; ServiceError means the service is down."""
+        content = b""
+        try:
+            for _ in range(4):  # the link, and at most three redirects
+                url = httpx.URL(link)
+                if url.scheme != "https":
+                    return None
+                with self._file_client.stream("GET", url, timeout=30,
+                                              headers={"User-Agent": USER_AGENT}) as response:
+                    if response.is_redirect:
+                        link = str(url.join(response.headers["Location"]))
+                        continue
+                    if response.status_code >= 500:
+                        raise ServiceError(DOWN)
+                    if response.status_code != 200:
+                        return None
+                    for part in response.iter_bytes():
+                        content += part
+                        if len(content) > MAX_FILE_BYTES:
+                            return None
+                    return content.decode("utf-8", errors="replace")
+        except httpx.InvalidURL:
+            return None
+        except httpx.HTTPError:
+            raise ServiceError(DOWN) from None
+        return None
+
+    def _call(self, method: str, path: str, **options) -> httpx.Response:
+        response = self._send(method, path, **options)
+        if response.status_code == 429:
+            self._sleep(RATE_LIMIT_WAIT_S)
+            self._last_call = float("-inf")
+            response = self._send(method, path, **options)
+            if response.status_code == 429:
+                raise ServiceError(BUSY)
+        return response
+
+    def _send(self, method: str, path: str, **options) -> httpx.Response:
+        wait = 1 - (time.monotonic() - self._last_call)
+        if wait > 0:
+            self._sleep(wait)
+        self._last_call = time.monotonic()
+        headers = {"Api-Key": self._key, "User-Agent": USER_AGENT, "Accept": "application/json"}
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token}"
+        try:
+            return self._client.request(
+                method, f"https://{self._host}/api/v1{path}", headers=headers, timeout=30,
+                follow_redirects=False, **options)
+        except httpx.HTTPError:
+            raise ServiceError(DOWN) from None
+
+    @staticmethod
+    def _body(response: httpx.Response) -> dict:
+        if response.status_code in (401, 403):
+            raise ServiceError(BAD_KEY)
+        try:
+            body = response.json() if response.status_code == 200 else None
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise ServiceError(DOWN)
+        return body
+
+
+def _utc_seconds(text: object) -> float | None:
+    """When the limit resets, or None if the reply gives no time that makes sense."""
+    try:
+        when = datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    seconds = (when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp()
+    return seconds if 0 < seconds - time.time() <= LONGEST_RESET_S else None
