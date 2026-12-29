@@ -1,7 +1,7 @@
 import pytest
 
 from mediasleuth.models import Credit, Episode, ScreenLine
-from mediasleuth.screen import credits_clue, credits_fit, title_clue
+from mediasleuth.screen import credits_begun, credits_clue, credits_fit, title_clue
 
 SHOW = "Atlantic Lighthouses"
 TITLES = {1: "Flight of the Pelican", 9: "Stormed", 12: "Piñatitis", 13: "It Runs Deeper",
@@ -93,6 +93,15 @@ def test_missed_name_widens_the_fit():
     "written by | RECTI | HARRY WlNSLOW | and | HANNIBAL C00KE | directed by | JERRY HOBSON"])
 def test_layouts_and_small_reading_errors(text):
     assert credits_fit(frames(text), ONE) == {"S01E04"}
+
+
+@pytest.mark.parametrize("text", [
+    "Written and Directed by | BILL LUND", "WRITTEN & DIRECTED BY BILL LUND", "WrittenandDirectedby | BILLLUND",
+    "Directed and Written by | BILL LUND", "Written and Directed by | BILL LUND | produced by | SIDNEY LANTHORN"])
+def test_one_credit_for_writing_and_directing(text):
+    show = [*ONE, episode(1, 7, "Bill Lund", "Bill Lund")]
+    assert credits_clue(frames(text), show, show).code == "S01E07"
+    assert credits_begun(text) == {"writer", "director"}
 
 
 def test_same_person_with_a_longer_name():

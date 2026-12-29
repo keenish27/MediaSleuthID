@@ -230,7 +230,7 @@ class _Table:
                 or any(c.kind == "title" and c.alone and c.code != code
                        and (allow is None or c.code in allow) for c in self._fixed[key]))
 
-    def _disputes(self, key: str) -> dict[str, int]:
+    def _ruled_out_matches(self, key: str) -> dict[str, int]:
         """Episodes this file's credits or title rule out, though their subtitles match it.
 
         The number is how many separate versions match.
@@ -239,6 +239,23 @@ class _Table:
                         if self._ruled_out(key, code) for v in versions
                         if not v.copy and v.scores[key] >= self._enough(key))
         return dict(found)
+
+    def _disputes(self, key: str) -> dict[str, int]:
+        """Those that could still be right. Subtitles numbered in another order are not: the credits of this file and
+        of another one then name an episode each."""
+        found = self._ruled_out_matches(key)
+        own = self._credited(key)
+        return {code: number for code, number in found.items()
+                if not own or not any(self._is_that_episode(other, code, own) for other in self.files if other != key)}
+
+    def _credited(self, key: str) -> str | None:
+        """The episode the credits prove."""
+        return next((c.code for c in self._fixed[key] if c.kind == "credits" and c.alone), None)
+
+    def _is_that_episode(self, key: str, code: str, instead_of: str) -> bool:
+        """Two files that seem swapped don't count: TMDB could have their credits the wrong way round."""
+        return (self._credited(key) == code and instead_of not in self._ruled_out_matches(key)
+                and all(v.scores[key] < self._enough(key) for v in self.versions[code] if v.misfiled))
 
     def misfiled(self) -> frozenset[str]:
         return frozenset(code for code, versions in self.versions.items()

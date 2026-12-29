@@ -172,6 +172,11 @@ def credited(number_in_season=1, overviews=None, runtimes=None):
             for n, (d, w) in PEOPLE.items()]
 
 
+def own_credits():
+    """Three episodes that each have credits of their own."""
+    return [episode for episode in credited() if episode.number in (1, 2, 4)]
+
+
 def seen(*texts, spoken=None, dialogue="", duration=None):
     lines = tuple(ScreenLine(text, 2.0 * n) for n, frame in enumerate(texts)
                   for text in frame.split(" | "))
@@ -688,6 +693,27 @@ def test_subtitles_that_contradict_a_lone_title_card_are_unsure():
 def test_subtitles_that_contradict_lone_credits_are_unsure():
     r = one(seen(*by(1), spoken=talk(5)), credited(), {"S01E05": talk(5)})
     assert not r.strong and not r.likely and "disagree" in r.reason
+
+
+def test_credits_overrule_subtitles_that_another_files_credits_claim():
+    # numbered in another order: E01's subtitles are filed under E02, and E02's under E04
+    files = {"a": seen(*by(1), spoken=talk(1)), "b": seen(*by(2), spoken=talk(2)), "c": seen(*by(4))}
+    misnumbered = {"S01E02": [talk(1), another(1)], "S01E04": talk(2)}
+    a, b, c = solve(files, own_credits(), misnumbered, SHOW)
+    assert [r.episode.number for r in (a, b, c)] == [1, 2, 4] and a.strong and b.strong and c.strong
+
+
+def test_credits_do_not_overrule_subtitles_that_match_both_files():
+    files = {"a": seen(*by(1), spoken=talk(1)), "b": seen(*by(2), spoken=talk(1))}
+    a, _ = solve(files, own_credits(), {"S01E02": talk(1)}, SHOW)
+    assert not a.strong and "disagree" in a.reason
+
+
+def test_two_files_that_seem_swapped_stay_unsure():
+    # wrong subtitles look the same as credits that TMDB has the wrong way round
+    files = {"a": seen(*by(1), spoken=talk(1)), "b": seen(*by(2), spoken=talk(2))}
+    for r in solve(files, own_credits(), {"S01E02": talk(1), "S01E01": talk(2)}, SHOW):
+        assert not r.strong and "disagree" in r.reason
 
 
 def test_two_separate_versions_are_never_overruled():

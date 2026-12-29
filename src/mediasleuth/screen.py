@@ -14,6 +14,7 @@ _SHORT_TITLE = 6  # letters; shorter titles turn up by chance
 
 _WRITER = re.compile(r"writ\w{2,4}\s*by|teleplay|screenplay|story\s*by", re.IGNORECASE)
 _DIRECTOR = re.compile(r"direct\w{0,3}\s*by", re.IGNORECASE)
+_BOTH = re.compile(r"writ\w{2,4}\s*(and|&)\s*direct\w{0,3}\s*by|direct\w{0,3}\s*(and|&)\s*writ\w{2,4}\s*by", re.IGNORECASE)
 _OTHER = re.compile(r"produc|created|starring|music|edit(ed|or)|photograph|casting", re.IGNORECASE)
 _BETWEEN_NAMES = re.compile(r"\band\b|&|,|\bby\b", re.IGNORECASE)
 _PART = re.compile(r"\s*\((part )?\d+\)\s*$", re.IGNORECASE)
@@ -79,8 +80,16 @@ def _names_in(text: str, known: Iterable[str]) -> set[str]:
             if _plain(name) in whole or any(_same_person(part, name) for part in parts)}
 
 
+def _labels(text: str) -> list[tuple[int, int, tuple[str, ...]]]:
+    """Where each label starts and ends, and the roles it is for."""
+    if both := _BOTH.search(text):
+        return [(both.start(), both.end(), ("writer", "director"))]
+    return sorted((m.start(), m.end(), (role,)) for role, label in (("writer", _WRITER), ("director", _DIRECTOR))
+                  for m in label.finditer(text))
+
+
 def credits_begun(text: str) -> set[str]:
-    return {role for role, label in (("writer", _WRITER), ("director", _DIRECTOR)) if label.search(text)}
+    return {role for _, _, roles in _labels(text) for role in roles}
 
 
 def _read_credits(lines: Sequence[ScreenLine], episodes: list[Episode]) -> dict[str, set[str]]:
@@ -88,26 +97,25 @@ def _read_credits(lines: Sequence[ScreenLine], episodes: list[Episode]) -> dict[
              for role in ("writer", "director")}
     read: dict[str, set[str]] = {"writer": set(), "director": set()}
     for frame in _frames(lines):
-        both = any(map(_WRITER.search, frame)) and any(map(_DIRECTOR.search, frame))
-        role = None
+        blended = len({label for text in frame for _, _, label in _labels(text)}) > 1
+        roles: tuple[str, ...] = ()
         for text in frame:
-            labels = sorted([(m.start(), m.end(), "writer") for m in _WRITER.finditer(text)]
-                            + [(m.start(), m.end(), "director") for m in _DIRECTOR.finditer(text)])
+            labels = _labels(text)
             if not labels and _OTHER.search(text):
-                role = None
+                roles = ()
                 continue
             # what follows each label on its own line, or the whole line under an earlier label
-            pieces = [(role, text[:labels[0][0]] if labels else text)]
+            pieces = [(roles, text[:labels[0][0]] if labels else text)]
             for number, (_, end, label) in enumerate(labels):
                 stop = labels[number + 1][0] if number + 1 < len(labels) else len(text)
                 pieces.append((label, text[end:stop]))
-                role = label
+                roles = label
             for label, piece in pieces:
-                if label:
-                    names = _names_in(piece, known[label])
-                    if both:  # one credit fading into the next: whose is it?
+                for role in label:
+                    names = _names_in(piece, known[role])
+                    if blended:  # one credit fading into the next: whose is it?
                         names -= known["writer"] & known["director"]
-                    read[label] |= names
+                    read[role] |= names
     return read
 
 

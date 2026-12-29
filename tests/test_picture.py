@@ -59,14 +59,17 @@ def test_says_where_the_time_went(tmp_path):
 
 
 WRITER, DIRECTOR = "Written by ANN HALE", "Directed by BO REED"
+BOTH = "Written and Directed by"
 
 
 @pytest.mark.parametrize("texts, read, not_read", [
     ([(WRITER, 14, 17), (DIRECTOR, 18, 21), ("MUCH LATER", 28, 34)], [WRITER, DIRECTOR], ["MUCH LATER"]),
     ([(WRITER, 1, 3), (DIRECTOR, 4, 6), ("MUCH LATER", 14, 20)], [WRITER, DIRECTOR], ["MUCH LATER"]),
     ([(WRITER, 1, 4), (DIRECTOR, 9, 13), ("JUST AFTER", 13, 15)], [WRITER, DIRECTOR, "JUST AFTER"], []),
+    ([(BOTH, 12, 16), ("MUCH LATER", 25, 29)], [BOTH], ["MUCH LATER"]),
     ([(WRITER, 1, 4), ("MUCH LATER", 22, 28), ("TOO LATE", 32, 38)], [WRITER, "MUCH LATER"], ["TOO LATE"]),
-], ids=["late credits", "early credits", "credits at the end of the first part", "no director"])
+], ids=["late credits", "early credits", "credits at the end of the first part", "one credit for both",
+        "no director"])
 def test_reads_on_until_the_credits_were_shown(tmp_path, monkeypatch, texts, read, not_read):
     monkeypatch.setattr(ort, "InferenceSession", ort.InferenceSession)  # the reader changes it
     monkeypatch.setattr(worker.logging, "disable", lambda level: None)
