@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: docker build --target test --tag mediasleuthid:test .
+      - run: docker build --target test --tag mediasleuthid:test --cache-from "$(sh packaging/latest.sh ${{ matrix.arch }})" .
       - run: docker run --rm --network none mediasleuthid:test
   trial:
     if: ${{ !contains(github.event.head_commit.message, '[publish ') }}
@@ -39,7 +39,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: docker build --provenance=false --sbom=false --target app --tag mediasleuthid:trial .
+      - run: >
+          docker build --provenance=false --sbom=false --target app --tag mediasleuthid:trial
+          --cache-from "$(sh packaging/latest.sh ${{ matrix.arch }})" --cache-to type=inline .
       - run: docker image inspect --format '{{.Architecture}} {{.Size}} bytes' mediasleuthid:trial
       - run: python3 packaging/trial.py mediasleuthid:trial
       - if: matrix.arch == 'arm64'
@@ -63,6 +65,26 @@ jobs:
         with:
           path: image.tar
           key: image-${{ steps.image.outputs.id }}
+  # A version that changes only the app must reuse the big parts, or every update is a download of 600 MB
+  small_update:
+    if: ${{ !contains(github.event.head_commit.message, '[publish ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BUILD: docker build --provenance=false --sbom=false --target app --cache-to type=inline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker run --detach --publish 127.0.0.1:5000:5000 registry:3
+      - run: $BUILD --tag localhost:5000/app:before . && docker push localhost:5000/app:before
+      - run: docker image rm localhost:5000/app:before && docker builder prune --all --force
+      - run: |
+          sed -i 's/^version = .*/version = "999.0"/' pyproject.toml
+          echo "NEW = True" >> src/mediasleuth/models.py
+          $BUILD --cache-from type=registry,ref=localhost:5000/app:before --tag localhost:5000/app:after .
+          docker push localhost:5000/app:after
+      - run: python3 packaging/new_parts.py localhost:5000/app before after --most 10
   publish:
     if: contains(github.event.head_commit.message, '[publish ')
     runs-on: ubuntu-24.04

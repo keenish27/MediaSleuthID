@@ -38,9 +38,23 @@ An image is looked through before anyone can download it, so a release takes two
 4. Make an empty commit with `[publish sha256:AMD64_ID sha256:ARM64_ID]` in the message, with the ids from `id.txt` in
    each list. GitHub uploads exactly those images. It refuses a version that exists already.
 5. Without being signed in, check that the new version can be downloaded, and that its ids are the same.
+   `python packaging/new_parts.py ghcr.io/keenish27/mediasleuthid OLD-amd64 NEW-amd64` says how much the update downloads.
 6. Put the new version and its digest in `umbrel/mediasleuth-id/docker-compose.yml`, and the version in
    `umbrel-app.yml`. Commit with `[skip ci]`.
 7. Copy the README, `docker-compose.yml` and `umbrel-app.yml` to the store's repository and push. Only then do Umbrel
    owners see the update.
 
 `[skip ci]` in a message skips the build, for changes to text only.
+
+## Renewing the parts
+
+A release reuses the big parts of the one before: Debian's packages, the speech model and the libraries. So updates are
+small, but the parts only get newer when someone renews them. `python packaging/newer.py` says when it is time. GitHub
+runs it every Monday, and it fails, which sends an email, when a known flaw has a fix or the parts are over 60 days old.
+
+- **All parts:** set `PARTS_FROM` in the `Dockerfile` to today, and use the newest Python image of the same version. This
+  also gets Debian's security fixes, for example for ffmpeg.
+- **A library:** change its version in `packaging/constraints.txt` or `packaging/intel.txt`. Only do this for a flaw or
+  for something the app needs, and try real videos after changing one that reads the screen or listens.
+
+The next update is then a large download again.
