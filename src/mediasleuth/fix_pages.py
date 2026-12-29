@@ -20,6 +20,7 @@ from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_endin
 from .limit import LIMIT_REACHED, message, reset_of
 from .models import FixSet, NameFix
 from .mover import MovesPaused
+from .names_waiting import forget as forget_waiting, names_waiting, seen
 from .naming import TEMP, CannotName, library_path, name_key
 from .renamer import AWAY, NO_NOTES, Renamer
 from .pictures import Pictures
@@ -109,6 +110,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                  busy: int = 0, renamed: int = 0, reopened: int = 0, at: str = ""):
         """`renamed` shows the result of the last approval, once."""
         sets = store.fix_sets()
+        names_waiting(store, sets)  # a rename that is done ends the reminder on Home
         latest = max((one.approval for one in sets), default=0)
         by_status = {status: [one for one in sets if one.status == status] for status in OPEN_FIXES}
         unfinished = [one for one in sets if one.status in OPEN_FIXES]
@@ -143,6 +145,8 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             return page(request, "one.html", status, item=item, opened=opened, movies=False, nothing_new=False,
                         away=False, reason=choosing.reason(store, item), prefix="/fix", back="Fix names",
                         folder_page="")
+        if not (runner.names_in and batch and batch["status"] == "running"):
+            seen(reading.show, reading.found, store)
         linked = sorted(links(reading.found), key=len, reverse=True)
         return page(request, "fix.html", status, reading=reading, group=group,
                     linked=[(one, _linked_text(one)) for one in linked],
@@ -350,6 +354,11 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
     @app.post("/fix/cancel")
     def cancel():
         return after(fixes.cancel_waiting())
+
+    @app.post("/fix/quiet")
+    def stop_reminding():
+        forget_waiting(store)
+        return RedirectResponse("/", 303)
 
     @app.post("/fix/{id}/finish")
     def finish(id: int):

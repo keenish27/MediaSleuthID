@@ -202,6 +202,7 @@ For a show that is already in your library, with wrong or swapped episode names.
   show's folder keeps its name, and the files use it.
 - A subtitle file named after a video, such as `… .en.srt`, gets the video's new name too.
   Pictures and `.nfo` files stay as they are.
+- If you leave before renaming, Home says that names are waiting, until you rename them or press Stop reminding me.
 - Specials, extras and links are left alone.
 - If a folder looks like a movie's, the app says so and doesn't match it. If the show TMDB finds has a very different
   name from the folder, it asks you to choose the show.

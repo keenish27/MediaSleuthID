@@ -13,6 +13,7 @@ from markupsafe import Markup
 from .matching import NEEDS_SUBTITLES
 from .models import FixSet, Move, VideoFile
 from .names import guesses_from, parse_folder_name
+from .names_waiting import NamesWaiting
 from .reading import file_name
 from .review import CHOICE, Item
 from .runner import Group
@@ -52,6 +53,7 @@ class Line:
 
     text: str
     action: Action | None = None
+    other: Action | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,7 @@ class State:
     refused: bool = False  # OpenSubtitles didn't let the files in `waiting` download without a login
     names: str = ""  # the show from Fix names that is being matched, if it isn't Input
     whole: Whole | None = None  # how far all of the matching is
+    names_waiting: NamesWaiting | None = None  # results on Fix names
 
     @property
     def to_review(self) -> int:
@@ -251,6 +254,13 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
     if s.asks:
         yield Opening("The app needs an answer from you", "Then it can match your new files.", "a",
                       _needs_answer(s.asks), "Choose on the card below."), None
+    if s.names_waiting:
+        w, stop = s.names_waiting, Action("Stop reminding me", "/fix/quiet", True)
+        answers = f"{files(w.unsure)} {'needs' if w.unsure == 1 else 'need'} your answer"
+        see = Action("See names" if w.wrong else "See files", "/fix")
+        yield Opening(f"{files(w.wrong, 'name')} to fix" if w.wrong else answers, "Nothing is renamed until you approve it.",
+                      "b", f"{w.show} is matched", f"Also, {answers}." if w.wrong and w.unsure else "", see, (stop,)), Line(
+            f"{w.show} has {files(w.wrong, 'name')} to fix." if w.wrong else f"{w.show}: {answers}.", see, stop)
     if not s.away:
         yield Opening("No new files", "Put a folder for each disc in the Input folder, or add your movies.", "e",
                       "All quiet", "Press Refresh after you add files.", Action("Refresh", "/"),

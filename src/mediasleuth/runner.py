@@ -19,6 +19,7 @@ from .models import (Episode, FileClues, MatchResult, NoUsableSubtitles, Referen
                      SubtitleSource, Title, VideoFile)
 from .movie_run import match_movies
 from .names import parse_folder_name
+from .names_waiting import remember
 from .naming import name_key
 from .picture import read_screen as read_video_screen
 from .reading import STILL_COPYING, add_reading, file_name
@@ -586,14 +587,17 @@ class Runner:
                     "won't help.")
 
     def _keeping_names(self, group: Group) -> set[Path]:
-        """The files whose name the Fix names page keeps although the guess is another episode."""
+        """The files whose name the Fix names page keeps although the guess is another episode. Also notes for Home
+        what that page has to show."""
         if not group.names_in:
             return set()
         try:
             show = read_show(Path(group.names_in))
         except (InputUnavailable, NotAShow):
             return set()
-        return {change.old for change in show_changes(show, self._store) if change.kept}
+        found = show_changes(show, self._store)
+        remember(show, found, self._store)
+        return {change.old for change in found if change.kept}
 
     def _match_movies(self, batch_id: int, group: Group, clues: dict[str, FileClues], tmdb: Tmdb,
                       downloads: _Downloads, log, only: Collection[str] | None) -> None:

@@ -10,6 +10,7 @@ from helpers import words
 from mediasleuth import looks
 from mediasleuth.home import Ask, State, contents, length_text, opening, when
 from mediasleuth.models import Move
+from mediasleuth.names_waiting import NamesWaiting
 from mediasleuth.opensubs import LOGIN_NEEDED
 from test_movie_pages import review as films  # noqa: F401
 from test_movie_pages import text
@@ -32,6 +33,7 @@ STATES = [  # in the order that counts
     ({"new": 9}, "9 new files"),
     ({"sure": 5, "unsure": 4}, "9 files are ready to review"),
     ({"asks": (SEASON,)}, "The app needs an answer from you"),
+    ({"names_waiting": NamesWaiting("/s", "Foxtail", 4, 2, 0)}, "4 names to fix"),
     ({}, "No new files")]
 
 

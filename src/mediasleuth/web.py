@@ -37,6 +37,7 @@ from .models import FixSet, MatchResult, Move, ReviewRow, VideoFile
 from .mover import MovesPaused, check_marker, is_protected, may_be_protected, read_protected, write_marker
 from .moves import Moves, seen_kept
 from .names import movie_guesses, parse_folder_name
+from .names_waiting import names_waiting
 from .naming import name_key
 from .opensubs import LOGIN_NEEDED, OpenSubs, explained
 from .pictures import Pictures
@@ -406,7 +407,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
                     sections=by_need(cards, bool(state.matching)),
                     alone=folders_of(alone, size_text, lengths.of(alone)),
                     ready=READY.get(ready, ""), working=bool(state.matching or state.moving or state.renaming),
-                    still=still, solved=solved(found_moves, fix_sets, store.history()),
+                    still=still, names_waiting=state.names_waiting, solved=solved(found_moves, fix_sets, store.history()),
                     kept=seen_kept(found_moves, WAIT_FOR_KEPT_S), size_text=size_text)
 
     def on_review(away: bool = False) -> dict[str, tuple[Item, int]]:
@@ -505,6 +506,10 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             finished_away = False
         except MovesPaused:
             finished_away = True
+        unfinished = fixes.running or any(one.status in OPEN_FIXES for one in fix_sets)
+        checked = None if of_names or unfinished else names_waiting(store, fix_sets)
+        if checked and may_be_protected(Path(checked.root), data_dir):  # the app won't rename there
+            checked = None
         return State(
             input_dir, bool(keys.get("tmdb_key")), latest, batch["status"],
             (batch["done"], batch["total"]) if batch["status"] == "running" else None, batch["label"],
@@ -518,7 +523,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             resets, opensubtitles_problem(), speech_notice(), unreadable, stopped == LIMIT_REACHED and bool(resets), stopped == LIMIT_REACHED and not resets,
             "" if not opensubtitles_problem() else "login" if keys.get("os_key") else "key", server.key_once,
             stopped == LOGIN_NEEDED and not keys.get("os_user"), of_names.name if of_names else "",
-            whole_of(batch) if latest else None)
+            whole_of(batch) if latest else None, checked)
 
     def why_waiting(rows: list[ReviewRow]) -> tuple[str, str]:
         """What stopped the subtitles for these files, if it can still be so. For a limit that hasn't reset yet, also when

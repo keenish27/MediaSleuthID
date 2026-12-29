@@ -173,7 +173,7 @@ code{display:inline-block;max-width:100%;padding:1px 6px;border:1px solid var(--
 /* Home: headings between the cards, and the files that are left alone */
 .jg{margin:26px 0 0;font-size:21px;line-height:1.2;color:var(--on-wall,inherit)}.hd2+.jg{margin-top:14px}.jobs+.alone{margin-top:22px}
 .stage>.ic{flex:none}.alone{color:var(--on-wall,inherit)}.alone>summary{color:inherit;display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}.alone .sheet{color:var(--ink);padding:8px 16px;margin-top:8px}.alone .fname form{margin-left:auto}
-.aslink{min-height:44px}.needs .aslink{font-weight:600}.needs form{display:inline}
+.aslink{min-height:44px}.needs .aslink{font-weight:600}.needs .aslink.soft{font-weight:400;margin-left:10px}.needs button.aslink{margin-block:-12px}.needs form{display:inline}
 /* The one-file page */
 .ask1{margin:0;padding:0;border:0;min-width:0;display:grid;gap:4px}.ask1+.ask1{margin-top:24px!important}.ask1.bad{outline:3px solid var(--bad);outline-offset:8px;border-radius:2px}
 .ask1>.wrong{color:inherit;margin:4px 0 8px}.ask1>.wrong:focus{outline:none}.wrong>.ic{flex:none;color:var(--bad)}.oh{font-weight:700;font-size:21px;line-height:1.25;padding:0}

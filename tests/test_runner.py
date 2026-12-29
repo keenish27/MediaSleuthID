@@ -11,6 +11,7 @@ from mediasleuth.library import read_show
 from mediasleuth.matching import NOTHING_COMPARED, Outcome
 from mediasleuth.models import (Credit, Episode, FileClues, MatchResult, NoUsableSubtitles, Pick, Reference,
                                 ScreenLine, VideoFile)
+from mediasleuth.names_waiting import names_waiting
 from mediasleuth.naming import name_key
 from mediasleuth.opensubs import OpenSubs, QuotaReached
 from mediasleuth.picture import ReadingFailed, Screen
@@ -1125,6 +1126,21 @@ def test_existing_names_do_not_change_the_match(world):
         batch = world.go(names_in=root)
         [entry] = world.store.results(batch)
         assert [r.episode.number for r in entry["results"]] == [1 + (n + shift) % 3 for n in range(3)]
+
+
+def test_a_match_of_a_show_notes_what_waits_for_the_user(world):
+    name = "Season 04/Atlantic Lighthouses - S04E{0:02d} - Title {0}.mkv".format
+    root = library_world(world, {name(1): 2, name(2): 1, name(3): 3})
+    world.store.set_setting("names_dir", str(root))
+    world.go(names_in=root)
+    noted = names_waiting(world.store)
+    assert (noted.show, noted.wrong, noted.unsure) == ("Atlantic Lighthouses", 2, 0)
+    for number, seed in ((1, 1), (2, 2)):
+        path = root / name(number)
+        path.write_bytes(b"another video")
+        world.dialogue[str(path)] = seed
+    world.go(names_in=root)
+    assert names_waiting(world.store) is None
 
 
 @pytest.mark.parametrize("claimed", [False, True])
