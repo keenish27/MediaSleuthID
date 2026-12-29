@@ -10,6 +10,7 @@ from pathlib import Path
 
 PORT = 8484
 COMPUTER = "the computer that runs the app"
+MOUNTS = Path("/proc/self/mountinfo")
 _PRIVATE = tuple(ipaddress.ip_network(network) for network in (
     "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
     "100.64.0.0/10",  # Tailscale
@@ -29,6 +30,31 @@ class Server:
     hosts: tuple[str, ...] = ()  # more names that the app may be opened at
     name: str = ""
     folder: str = ""  # what the user called the folder at `videos`, if that can be found out
+    library: Path | None = None  # more folders of the user's can be attached in here
+    gateway: str = ""  # what takes https for the app: umbrel, the user's own proxy, or nothing
+
+    @property
+    def own_https(self) -> bool:
+        return self.production and not self.gateway
+
+    @property
+    def first_login_guarded(self) -> bool:
+        """Whether a stranger can't be the first to open the app: nobody else reaches a computer's own address, and
+        Umbrel asks for its password."""
+        return not self.production or self.gateway == "umbrel"
+
+    def may_open(self, path: Path) -> bool:
+        """`path` has no links in it. The place that holds the attached folders isn't one: it is gone after an update."""
+        videos = self.videos.resolve()
+        return path == videos or videos in path.parents or (
+            self.library is not None and self.library.resolve() in path.parents)
+
+    def attached(self) -> list[Path]:
+        try:
+            return sorted((Path(entry.path) for entry in os.scandir(self.library or "")
+                           if entry.is_dir(follow_symlinks=False)), key=lambda path: path.name.casefold())
+        except OSError:
+            return []
 
     @property
     def mode(self) -> str:
@@ -62,6 +88,8 @@ class Server:
     def _named(self, text: str, name: str) -> str:
         if not self.videos:
             return text
+        if self.library:
+            text = re.sub(rf"(?<![^\s>“(]){re.escape(str(self.library))}/(?=[^\s/<])", "", text)
         return re.sub(rf"(?<![^\s>“(]){re.escape(str(self.videos))}(?![\w.-])", lambda found: name, text)
 
     def words(self, text: str) -> str:
@@ -84,33 +112,42 @@ class Server:
         mode = env.get("MEDIASLEUTH_MODE") or "test"
         if mode not in ("test", "production"):
             raise SystemExit(f"Unknown MEDIASLEUTH_MODE: {mode}. Use test or production.")
+        gateway = env.get("MEDIASLEUTH_GATEWAY", "").strip().lower()
+        if gateway not in ("", "proxy", "umbrel"):
+            raise SystemExit(f"Unknown MEDIASLEUTH_GATEWAY: {gateway}. Use proxy if your own proxy provides https, or "
+                             "leave it out.")
         data, videos, key_file = (folder(f"MEDIASLEUTH_{name}") for name in ("DATA", "VIDEOS", "KEY_FILE"))
         if mode == "test":
             return cls()
         for name, value in (("DATA", data), ("VIDEOS", videos), ("KEY_FILE", key_file)):
             if value is None or not value.is_absolute():
                 raise SystemExit(f"MEDIASLEUTH_{name} must be a full path in production mode.")
-        if any(place in key_file.parents for place in (data, videos)):
+        library = folder("MEDIASLEUTH_LIBRARY")
+        if library and not library.is_absolute():
+            raise SystemExit("MEDIASLEUTH_LIBRARY must be a full path.")
+        if any(place in key_file.parents for place in (data, videos, library)):
             raise SystemExit("MEDIASLEUTH_KEY_FILE must be outside the data and video folders, so that no copy of "
                              "the data has it.")
         return cls(True, data, videos, key_file, folder("MEDIASLEUTH_MODEL"),
                    tuple(host.lower() for host in re.split(r"[\s,]+", env.get("MEDIASLEUTH_HOSTS", "")) if host),
-                   env.get("MEDIASLEUTH_NAME", ""), folder_name(videos))
+                   env.get("MEDIASLEUTH_NAME", ""), folder_name(videos), library, gateway)
 
 
-def folder_name(place: Path, table: Path = Path("/proc/self/mountinfo")) -> str:
+def folder_name(place: Path, table: Path = MOUNTS) -> str:
     """What the folder that a server gives the app is called outside. Linux lists it beside the place where the app
     sees it. Empty if it isn't known: for a whole drive, and where there is no such list."""
+    root = mounts(table).get(str(place), "")
+    return "" if root.endswith("//deleted") else " ".join(root.rpartition("/")[2].split())
+
+
+def mounts(table: Path = MOUNTS) -> dict[str, str]:
+    """Every place where something is attached, and what. Empty where there is no such list."""
     try:
         lines = table.read_bytes().splitlines()
     except OSError:
-        return ""
-    name = ""
-    for fields in (line.split() for line in lines):
-        if len(fields) > 4 and _unescaped(fields[4]) == str(place):  # a later one lies over an earlier one
-            root = _unescaped(fields[3])
-            name = "" if root.endswith("//deleted") else root.rpartition("/")[2]
-    return " ".join(name.split())
+        return {}
+    # a later one lies over an earlier one
+    return {_unescaped(fields[4]): _unescaped(fields[3]) for fields in (line.split() for line in lines) if len(fields) > 4}
 
 
 def _unescaped(field: bytes) -> str:

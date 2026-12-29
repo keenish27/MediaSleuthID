@@ -7,10 +7,11 @@
 | The app | `src/mediasleuth/` |
 | Tests | `tests/` |
 | Container | `Dockerfile` and `packaging/` |
+| Files and directions for Docker without Umbrel | `docker/` |
 | Umbrel store files (the original) | `umbrel/` |
 | Umbrel store page (a copy that Umbrel reads) | the repository `keenish27/mediasleuthid-umbrel` |
 | Published container | `ghcr.io/keenish27/mediasleuthid` |
-| Pictures for the README | `docs/looks/` |
+| Pictures for the README and the Docker directions | `docs/looks/` and `docs/pictures/` |
 
 Change store files in `umbrel/` first, then copy them to the store's repository. Never change only the copy.
 
@@ -36,7 +37,8 @@ An image is looked through before anyone can download it, so a release takes two
    keeps both images with a list of their contents (`contents-amd64` and `contents-arm64`, kept for one day).
 3. Look through both lists. Nothing private may be in them, and the app's code must be the commit's.
 4. Make an empty commit with `[publish sha256:AMD64_ID sha256:ARM64_ID]` in the message, with the ids from `id.txt` in
-   each list. GitHub uploads exactly those images. It refuses a version that exists already.
+   each list. GitHub uploads exactly those images, also as `latest`, which owners with
+   Docker follow. It refuses a version that exists already.
 5. Without being signed in, check that the new version can be downloaded, and that its ids are the same.
    `python packaging/new_parts.py ghcr.io/keenish27/mediasleuthid OLD-amd64 NEW-amd64` says how much the update downloads.
 6. Put the new version and its digest in `umbrel/mediasleuth-id/docker-compose.yml`, and the version in

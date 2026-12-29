@@ -38,7 +38,7 @@ class Home:
     def start(self):
         self.app = create_app(self.root / "data", client=httpx.Client(transport=httpx.MockTransport(Internet())),
                               server=Server(True, self.root / "data", self.videos, self.root / "secret" / "key",
-                                            name="Umbrel", folder=self.folder))
+                                            name="Umbrel", folder=self.folder, gateway="umbrel"))
         self.store, self.runner, self.moves = (getattr(self.app.state, name) for name in ("store", "runner", "moves"))
         self.app.state.lengths._read = lambda path: None  # these aren't real videos
         self.runner._read_screen = lambda path: ()

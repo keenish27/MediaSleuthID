@@ -67,7 +67,7 @@ def ok(what: str, right: object) -> None:
 
 def start(image: str, place: Path) -> None:
     docker("run", "--detach", "--name", NAME, *LIMITS, "--publish", f"127.0.0.1:{PORT}:8484",
-           "--env", "MEDIASLEUTH_NAME=Umbrel",
+           "--env", "MEDIASLEUTH_NAME=Umbrel", "--env", "MEDIASLEUTH_GATEWAY=umbrel",
            *(word for name, inside in (("data", "data"), ("secret", "secret"), (GIVEN, "videos"))
              for word in ("--volume", f"{place / name}:/{inside}")), image)
     for _ in range(60):
@@ -80,6 +80,14 @@ def start(image: str, place: Path) -> None:
             pass
         time.sleep(1)
     ok("the app answers within a minute", False)
+
+
+def healthy(name: str) -> bool:
+    for _ in range(60):
+        if docker("inspect", "--format", "{{.State.Health.Status}}", name).strip() == "healthy":
+            return True
+        time.sleep(1)
+    return False
 
 
 def stop() -> str:
@@ -165,6 +173,7 @@ def try_the_app(image: str, place: Path) -> None:
 
     start(image, place)
     page = one.ask("/settings")[2]
+    ok("the container says it is healthy", healthy(NAME))
     ok("the login and the keys are there after a restart", "Saved on your Umbrel" in page and "Enter your keys" not in page)
     time.sleep(2)
     copies = docker("exec", NAME, "ls", "/data/copies").split()

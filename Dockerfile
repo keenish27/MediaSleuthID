@@ -47,8 +47,9 @@ CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 
 FROM base AS app
 ENV MEDIASLEUTH_MODE=production MEDIASLEUTH_DATA=/data MEDIASLEUTH_VIDEOS=/videos \
-    MEDIASLEUTH_KEY_FILE=/secret/key MEDIASLEUTH_MODEL=/opt/speech
-RUN mkdir /data /secret /videos && chown 1000:1000 /data /secret /videos && chmod 700 /data /secret
+    MEDIASLEUTH_KEY_FILE=/secret/key MEDIASLEUTH_MODEL=/opt/speech MEDIASLEUTH_LIBRARY=/library
+# /library stays root's, so nothing can be saved beside the folders that are attached in it
+RUN mkdir /data /secret /videos /library && chown 1000:1000 /data /secret /videos && chmod 700 /data /secret
 USER 1000:1000
 WORKDIR /data
 EXPOSE 8484

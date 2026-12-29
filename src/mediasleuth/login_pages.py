@@ -32,7 +32,8 @@ def set_cookie(request: Request, response: Response, login: Login, token: str) -
                         secure=request.url.scheme == "https")
 
 
-def add_login_pages(app: FastAPI, page: Callable, login: Login, has_files: Callable[[], bool]) -> Callable:
+def add_login_pages(app: FastAPI, page: Callable, login: Login, has_files: Callable[[], bool],
+                    may_create: Callable[[], bool]) -> Callable:
     """Returns what decides, before any page runs, where someone must go first."""
 
     def sent_away(request: Request) -> Response | None:
@@ -63,6 +64,8 @@ def add_login_pages(app: FastAPI, page: Callable, login: Login, has_files: Calla
     def create_page(request: Request):
         if request.state.user:
             return RedirectResponse("/", 303)
+        if not may_create():
+            return page(request, "late.html", 403)
         return page(request, "account.html", problems={}, username="", has_files=has_files())
 
     @app.post(CREATE)
@@ -70,6 +73,8 @@ def add_login_pages(app: FastAPI, page: Callable, login: Login, has_files: Calla
                again: Annotated[str, Form()] = ""):
         if request.state.user:
             return RedirectResponse("/", 303)
+        if not may_create():
+            return page(request, "late.html", 403)
         if problems := problems_with(username, password, again):
             return page(request, "account.html", 409, problems=problems, username=username, has_files=has_files())
         try:  # pressing the button twice comes here twice

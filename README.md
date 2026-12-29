@@ -6,6 +6,28 @@ subtitles only when those aren't enough. You approve each match, and the app the
 file to your Finished folder under its proper name. Nothing moves until you approve it, and
 moves can be undone.
 
+## What it does
+
+**It shows each match and why.** You see how sure the app is, and you can choose another episode yourself.
+
+![Five files on the Review page, each with its episode, how sure the app is, and the reasons](docs/pictures/review.jpg)
+
+**You check the new names first.** Nothing is renamed or moved before you press the button.
+
+![The old name of each file beside its new name](docs/pictures/names.jpg)
+
+**It fixes wrong names in a library you already have.** Here, two episodes had each other's names.
+
+![Two swapped episodes on the Fix names page, with what each one really is](docs/pictures/fix.jpg)
+
+**You can undo it.** History lists every move and rename.
+
+![History, with a button to undo each rename](docs/pictures/history.jpg)
+
+The shows in these pictures are made up.
+
+## Looks
+
 It comes in three looks, which you choose at the first start or later in Settings:
 
 | The Case Board | Night Shift | The Paperback |
@@ -19,8 +41,8 @@ It names files you already have. It doesn't copy discs or remove copy protection
 - **On an Umbrel home server:** install it from the
   [community app store](https://github.com/keenish27/mediasleuthid-umbrel), which has the directions.
 - **On your own computer:** follow Set up below.
-- **With Docker on another server:** not ready yet. The container expects a gateway in front of it that provides https
-  and guards the first login, as Umbrel's does.
+- **With Docker on another Linux computer:** from version 0.1.11 on, which isn't out yet. Then follow
+  [docker/README.md](docker/README.md).
 
 ## Set up
 
@@ -68,7 +90,7 @@ Every browser is signed out, and nothing else changes.
 After five wrong passwords, each further one means a wait of a minute.
 
 Started this way, the app answers only on the computer it runs on. To open it from other devices, run it on a
-home server, as below.
+home server, as below, or with Docker.
 
 ## On a home server
 

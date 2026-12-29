@@ -121,9 +121,13 @@ def _list_of(path: str) -> str:
     return f"/{first}" if first in ("moves", "history", "logs", "settings") else "/"
 
 
+FIRST_LOGIN_S = 3600  # whoever opens the app first makes the login, so that isn't left open for long
+
+
 def create_app(data_dir: Path, runner: Runner | None = None,
                client: httpx.Client | None = None, server: Server | None = None) -> FastAPI:
     server = server or Server.from_env()
+    started = time.monotonic()  # some small computers set their clock only after the start
     data_dir = Path(data_dir).resolve()
     data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     own = server.videos / "MediaSleuthID" if server.production else data_dir
@@ -199,8 +203,8 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         no = PlainTextResponse("Not allowed from here.", status_code=403)
         if not (host_allowed(host, server.hosts) if server.production else host.partition(":")[0] in ALLOWED_HOSTS):
             return no
-        if server.production:  # the server's gateway takes https and says so
-            if request.headers.get("x-forwarded-proto") != "https":
+        if server.production:  # a gateway that takes https says so
+            if (request.scope["scheme"] if server.own_https else request.headers.get("x-forwarded-proto")) != "https":
                 query = request.scope["query_string"].decode("latin-1")
                 address = f"https://{host}{quote(request.scope['path'])}" + (f"?{query}" if query else "")
                 return RedirectResponse(address, 307) if reads else no
@@ -237,11 +241,13 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     async def bad_address(request: Request, error: RequestValidationError):
         return page(request, "error.html", 400, message="That address or form isn't valid.")
 
-    sent_away = add_login_pages(app, page, login, lambda: bool(store.get_setting("input_dir")))
+    sent_away = add_login_pages(app, page, login, lambda: bool(store.get_setting("input_dir")),
+                                lambda: server.first_login_guarded or time.monotonic() - started < FIRST_LOGIN_S)
 
     def may_open(path: Path) -> bool:
-        roots = (server.videos.resolve(),) if server.production else (HOME.resolve(), DRIVES, data_dir)
-        return any(path == root or root in path.parents for root in roots)
+        if server.production:
+            return server.may_open(path)
+        return any(path == root or root in path.parents for root in (HOME.resolve(), DRIVES, data_dir))
 
     def allowed_folder(text: str) -> Path:
         """Resolve links first, so a link can't lead outside."""
@@ -292,7 +298,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             os.listdir(folder)
         except OSError:
             return f"Can't reach the folder {folder}"
-        if server.production and folder.resolve() == server.videos.resolve():
+        if server.production and folder.resolve() == server.videos.resolve() and not server.attached():
             return ("That is the whole folder you gave the app. Choose a folder inside it for Input, "
                     "so that there is room for Finished beside it.")
         if finished and not apart(folder, Path(finished)):
@@ -645,7 +651,8 @@ def create_app(data_dir: Path, runner: Runner | None = None,
                   "input-folder" if suggested == default_input else "finished-folder")] if suggested else []
         if server.production:
             given = f"The folder you gave the app{' in ' + server.name if server.name else ''}"
-            return [*found, (server.videos, server.folder_name, given, "drive")]
+            return [*found, (server.videos, server.folder_name, given, "drive"),
+                    *((folder, folder.name, "Another folder you gave the app", "drive") for folder in server.attached())]
         found += [(HOME / name, name, "", "show-folder") for name in ("Movies", "Downloads", "Desktop", "Documents")
                   if (HOME / name).is_dir()]
         try:

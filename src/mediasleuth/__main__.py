@@ -15,6 +15,7 @@ import uvicorn
 from .copies import FOLDER, Copies, put_back
 from .login import hash_password, problems_with
 from .server import PORT, Server
+from .start_check import problems
 from .store import Store
 from .tidy import keep_tidy
 from .web import create_app
@@ -61,15 +62,21 @@ def main(typed: list[str] | None = None) -> None:
         listener.listen()
     except OSError:
         raise SystemExit(f"Port {PORT} is in use. Is MediaSleuthID already running?") from None
+    if server.production and not server.first_login_guarded and (found := problems(server)):
+        raise SystemExit("\n".join(found))
     if server.production and (done := put_back(server.data)):
         print(done, flush=True)
     app = create_app(server.data, server=server)
     if server.production:
         Copies(app.state.store, server.data / FOLDER).keep_saving()
     keep_tidy(app.state.store)
+    https = {}
+    if server.own_https:
+        from .certificate import ready  # only the server version has what it needs
+        https = {"ssl_certfile": ready(server.key_file.with_name("https.pem")), "proxy_headers": False}
     print("MediaSleuthID is running" if server.production else f"MediaSleuthID is at http://{server.address}:{PORT}",
           flush=True)
-    uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[listener])
+    uvicorn.Server(uvicorn.Config(app, log_level="warning", **https)).run(sockets=[listener])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip with context %}
+{% set no_menu = true %}{% set body = "setup2 door" %}
+{% block title %}Restart the app{% endblock %}
+{% block page %}
+{% call strip("a") %}<h1>Restart the app to create your login</h1><p class="lead">The first person to open the app creates its login. To keep strangers from doing that, it is only possible in the first hour after the app starts.</p>{% endcall %}
+<div class="w ph2 onekey"><div class="sheet"><p>On the server, open a terminal in the folder with the app’s compose file and run this. Then open this page again.</p><div class="cmd"><code>docker compose restart</code></div></div></div>
+{% endblock %}

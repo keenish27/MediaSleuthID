@@ -44,6 +44,7 @@ jobs:
           --cache-from "$(sh packaging/latest.sh ${{ matrix.arch }})" --cache-to type=inline .
       - run: docker image inspect --format '{{.Architecture}} {{.Size}} bytes' mediasleuthid:trial
       - run: python3 packaging/trial.py mediasleuthid:trial
+      - run: python3 packaging/trial_compose.py mediasleuthid:trial
       - if: matrix.arch == 'arm64'
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-user-static
@@ -131,6 +132,6 @@ jobs:
             docker tag "mediasleuthid:$arch" "$IMAGE:$version-$arch"
             docker push "$IMAGE:$version-$arch"
           done
-          docker buildx imagetools create --tag "$IMAGE:$version" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          docker buildx imagetools create --tag "$IMAGE:$version" --tag "$IMAGE:latest" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
           docker buildx imagetools inspect "$IMAGE:$version"
           docker logout ghcr.io

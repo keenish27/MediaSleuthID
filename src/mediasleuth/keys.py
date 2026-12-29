@@ -108,6 +108,17 @@ class SavedKeys(Keys):
             self._save()
 
 
+def save_secret(file: Path, content: bytes) -> None:
+    """Whole or not at all, and only the app's own user can read it."""
+    new = file.with_name(f"{file.name}.new")
+    new.unlink(missing_ok=True)
+    with open(os.open(new, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as writing:
+        writing.write(content)
+        writing.flush()
+        os.fsync(writing.fileno())
+    os.replace(new, file)
+
+
 def _encryption_key(file: Path) -> bytes:
     """The key in this file. Makes a new one if there is none that can be used."""
     from cryptography.fernet import Fernet
@@ -117,13 +128,7 @@ def _encryption_key(file: Path) -> bytes:
             return found
         except FileNotFoundError, ValueError:
             pass
-        made, new = Fernet.generate_key(), file.with_name(f"{file.name}.new")
-        new.unlink(missing_ok=True)
-        with open(os.open(new, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as writing:
-            writing.write(made + b"\n")
-            writing.flush()
-            os.fsync(writing.fileno())
-        os.replace(new, file)
+        save_secret(file, (made := Fernet.generate_key()) + b"\n")
         return made
     except OSError as error:
         raise SystemExit(f"The encryption key at {file} can't be read or made: {error.strerror}") from None

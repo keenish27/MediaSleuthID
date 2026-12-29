@@ -1,0 +1,27 @@
+services:
+  mediasleuthid:
+    image: ghcr.io/keenish27/mediasleuthid:${VERSION:-latest}
+    container_name: mediasleuthid
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "8484:8484"
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      MEDIASLEUTH_HOSTS: ${HOSTS:-}
+      MEDIASLEUTH_GATEWAY: ${GATEWAY:-}
+    # Written the long way, so that a folder that doesn't exist is an error. The short way would make an empty one
+    volumes:
+      - {type: bind, source: ./data, target: /data, bind: {create_host_path: false}}
+      - {type: bind, source: ./secret, target: /secret, bind: {create_host_path: false}}
+      - {type: bind, source: "${VIDEOS:?Set VIDEOS in the .env file}", target: /videos, bind: {create_host_path: false}}
+      # More folders, such as a library on another drive. Take away the # and change the source and the last name:
+      # - {type: bind, source: /mnt/library/plex, target: /library/Plex, bind: {create_host_path: false}}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 1m
+    cpus: 2
+    mem_limit: 2g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
