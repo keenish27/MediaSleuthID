@@ -15,7 +15,7 @@ from starlette.datastructures import FormData
 
 from . import choosing, mover
 from .choosing import find_row, save_show, show_choices, stale_or_none
-from .fixes import Change, Planned, changes, digest, links, plan, temp_path
+from .fixes import Change, Planned, digest, links, plan, show_changes, temp_path
 from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_ending
 from .limit import LIMIT_REACHED, message, reset_of
 from .models import FixSet, NameFix
@@ -23,7 +23,7 @@ from .mover import MovesPaused
 from .naming import TEMP, CannotName, library_path, name_key
 from .renamer import AWAY, NO_NOTES, Renamer
 from .pictures import Pictures
-from .review import Item, as_item, pick_of
+from .review import Item, pick_of
 from .opensubs import explained
 from .runner import Group, Runner, library_group
 from .scan import InputUnavailable
@@ -101,11 +101,8 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         if folder is None:
             raise InputUnavailable("not chosen")
         show = read_show(folder)
-        choice, videos = store.get_choice(str(folder)), {file.path: file for file in show.videos}
-        rows = [row for row in store.review_rows() if row.file == videos.get(row.file.path)
-                and (not choice or row.group["tmdb_id"] == choice["tmdb_id"])]
         busy = store.open_names()
-        return Reading(show, changes([as_item(row, {}, True) for row in rows], show),
+        return Reading(show, show_changes(show, store),
                        [path for path in show.left_alone if name_key(path) not in busy])
 
     def fix_page(request: Request, open_id: int | None = None, error: str = "", status: int = 200,

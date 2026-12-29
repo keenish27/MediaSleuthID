@@ -6,8 +6,10 @@ import httpx
 import pytest
 
 from helpers import another, summary, talk
+from mediasleuth.fixes import show_changes
 from mediasleuth.library import read_show
-from mediasleuth.models import (Credit, Episode, FileClues, NoUsableSubtitles, Pick, Reference,
+from mediasleuth.matching import NOTHING_COMPARED, Outcome
+from mediasleuth.models import (Credit, Episode, FileClues, MatchResult, NoUsableSubtitles, Pick, Reference,
                                 ScreenLine, VideoFile)
 from mediasleuth.naming import name_key
 from mediasleuth.opensubs import OpenSubs, QuotaReached
@@ -1123,6 +1125,25 @@ def test_existing_names_do_not_change_the_match(world):
         batch = world.go(names_in=root)
         [entry] = world.store.results(batch)
         assert [r.episode.number for r in entry["results"]] == [1 + (n + shift) % 3 for n in range(3)]
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_the_log_says_when_a_file_keeps_its_name(world, monkeypatch, claimed):
+    name, other = (f"Season 04/Atlantic Lighthouses - S04E{n:02d} - Title {n}.mkv" for n in (1, 2))
+    root = library_world(world, {name: 40, other: 2})
+
+    def weak(files, episodes, *_):
+        first, second = files
+        sure = episodes[0 if claimed else 1]
+        return Outcome([MatchResult(first, episodes[8], False, 0.0, None, 0.0, NOTHING_COMPARED),
+                        MatchResult(second, sure, True, 0.6, None, 0.0, "Dialogue matches")], [], False,
+                       dict.fromkeys(files, ()))
+    monkeypatch.setattr("mediasleuth.runner.match_with_downloads", weak)
+    log = world.log(world.go(names_in=root))
+    verdict = f"{name}: S04E09, unsure. {NOTHING_COMPARED}"
+    keeps = ". The file keeps its name, because no other file claims its episode"
+    assert verdict in log and log.count(keeps) == (0 if claimed else 1) and (claimed or verdict + keeps in log)
+    assert [change.kept for change in show_changes(read_show(root), world.store)] == [not claimed, False]
 
 
 def test_files_being_renamed_are_not_matched(world):

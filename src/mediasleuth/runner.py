@@ -8,6 +8,7 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePath
 
+from .fixes import show_changes
 from .jobs import unexpected
 from .library import NotAShow, ShowFolder, guess_show, read_show
 from .limit import LIMIT_REACHED, Reset, forget, learn
@@ -559,6 +560,10 @@ class Runner:
 
         compared = references.keys() | set(outcome.downloaded)
         missing = [e.code for e in episodes if e.code not in compared]
+        if only is not None:  # a file that had been sure may now be contradicted, so save that too
+            only = set(only) | {f.key for f, r in zip(group.files, outcome.results) if not r.strong}
+        save(missing, outcome.results)
+        kept = self._keeping_names(group)
         for file, result in zip(group.files, outcome.results):
             scores = ", ".join(f"{code} dialogue {dialogue:.2f} summary {summary:.2f}"
                                for code, dialogue, summary in outcome.top_scores[file.key])
@@ -567,15 +572,23 @@ class Runner:
             if result.clues:
                 named = ", ".join(f"{clue.kind} {clue.code}" for clue in result.clues)
                 log(f"Clues for {file_name(file)}: {named}")
-            log(f"{file_name(file)}: {found}, {verdict(result)}")
+            keeps = ". The file keeps its name, because no other file claims its episode" if file.path in kept else ""
+            log(f"{file_name(file)}: {found}, {verdict(result)}{keeps}")
             if file.key in outcome.out_of_tries:
                 log(f"{file_name(file)}: Tried {MAX_TRIES_PER_FILE} sets of subtitles. Run again to try more.")
             if file.key in outcome.nothing_left:
                 log(f"{file_name(file)}: No subtitles left to try for the episodes it could be, so running again "
                     "won't help.")
-        if only is not None:  # a file that had been sure may now be contradicted, so save that too
-            only = set(only) | {f.key for f, r in zip(group.files, outcome.results) if not r.strong}
-        save(missing, outcome.results)
+
+    def _keeping_names(self, group: Group) -> set[Path]:
+        """The files whose name the Fix names page keeps although the guess is another episode."""
+        if not group.names_in:
+            return set()
+        try:
+            show = read_show(Path(group.names_in))
+        except (InputUnavailable, NotAShow):
+            return set()
+        return {change.old for change in show_changes(show, self._store) if change.kept}
 
     def _match_movies(self, batch_id: int, group: Group, clues: dict[str, FileClues], tmdb: Tmdb,
                       downloads: _Downloads, log, only: Collection[str] | None) -> None:

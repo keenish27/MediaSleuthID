@@ -17,7 +17,8 @@ from .matching import GUESS_DIALOGUE, HOLDS_TWO, NO_MATCH, NOT_CHOSEN, NOTHING_C
 from .models import Pick, VideoFile
 from .mover import ROUNDING_NS, is_protected
 from .naming import LONGEST_NAME, TEMP, CannotName, library_path, name_key
-from .review import CHOICE, Item, pick_of
+from .review import CHOICE, Item, as_item, pick_of
+from .store import Store
 
 KEPT = "The app couldn’t tell. It kept the name because no other file claims this episode."
 _CODES = re.compile(r"(?<![a-z0-9])s(\d{1,2})((?:-?e\d{1,3})+)(?!\d)", re.IGNORECASE)
@@ -83,6 +84,14 @@ class Planned:
     changes: tuple[Change, ...]
     subtitles: tuple[tuple[VideoFile, Path], ...] = ()  # each with its new name
     problem: str = ""
+
+
+def show_changes(show: ShowFolder, store: Store) -> list[Change]:
+    """What the saved matches say about the names in a show's folder."""
+    choice, videos = store.get_choice(str(show.root)), {file.path: file for file in show.videos}
+    rows = [row for row in store.review_rows() if row.file == videos.get(row.file.path)
+            and (not choice or row.group["tmdb_id"] == choice["tmdb_id"])]
+    return changes([as_item(row, {}, True) for row in rows], show)
 
 
 def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
