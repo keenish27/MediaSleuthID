@@ -137,6 +137,43 @@ def test_season_or_many_shows_explains_what_to_choose(fix):
     assert not fix.store.get_setting("names_dir")
 
 
+def no_matching(fix, monkeypatch):
+    started = []
+    monkeypatch.setattr(fix.site.app.state.runner, "start", lambda *a, **k: started.append(k))
+    return started
+
+
+def test_a_movies_folder_is_not_matched_unless_the_user_says_it_is_a_show(fix, monkeypatch):
+    fix.root = fix.root.with_name("Moth (1995)")
+    fix.store.set_setting("names_dir", str(fix.root))
+    for part in (1, 2):
+        fix.put(f"Moth (1995) {{edition-Extended Edition}} - part {part}.mkv")
+    started = no_matching(fix, monkeypatch)
+    text = words(fix.page())
+    assert "This looks like a movie" in text and "only for TV shows" in text and "Input folder" in text
+    assert "hasn't looked at" not in text and "/fix/match" not in fix.page()
+    assert "This looks like a movie" in words(fix.send("/fix/match")) and not started
+
+    assert "If it is a show, choose it" in words(fix.page("/fix/show")) and 'value="Moth"' in fix.page("/fix/show")
+    fix.send("/fix/show", {"tmdb_id": "7589", "show": SHOW, "seasons": ["4"]})
+    assert "looks like a movie" not in words(fix.page()) and "hasn't looked at 2 files yet" in words(fix.page())
+    fix.send("/fix/match")
+    assert started == [{"names_in": fix.root}]
+
+
+def test_a_show_with_another_name_is_asked_about_first(fix, monkeypatch):
+    fix.root = fix.root.with_name("Moth Harbor")
+    fix.store.set_setting("names_dir", str(fix.root))
+    fix.put("Season 04/a.mkv")
+    started = no_matching(fix, monkeypatch)
+    asked = fix.send("/fix/match")
+    assert asked.url.path == "/fix/show" and not started
+    assert f"TMDB's first answer is “{SHOW}”, which doesn't fit this folder's name" in words(asked)
+    fix.send("/fix/show", {"tmdb_id": "7589", "show": SHOW, "seasons": ["4"]})
+    fix.send("/fix/match")
+    assert len(started) == 1
+
+
 def test_folder_overlapping_input_is_refused_both_ways(fix):
     fix.put(named("S04E01"))
     fix.store.set_setting("input_dir", str(fix.root.parent))

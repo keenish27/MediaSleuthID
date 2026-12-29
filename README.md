@@ -203,6 +203,8 @@ For a show that is already in your library, with wrong or swapped episode names.
 - A subtitle file named after a video, such as `… .en.srt`, gets the video's new name too.
   Pictures and `.nfo` files stay as they are.
 - Specials, extras and links are left alone.
+- If a folder looks like a movie's, the app says so and doesn't match it. If the show TMDB finds has a very different
+  name from the folder, it asks you to choose the show.
 - During a swap, one file at a time has its old name plus `.mediasleuth-temp`. If the app or the
   drive stops at that moment, Fix names offers to finish or to put the old names back. Without
   the app, take `.mediasleuth-temp` off the end to get the old name.

@@ -44,6 +44,7 @@ _SAYS_NOTHING = re.compile(r"(?:(?:title|track|video|movie|film|feature|main|dis
                            re.IGNORECASE)
 # after the year, since "Part 2" before it can belong to the title
 _PART_AFTER_YEAR = re.compile(rf"[(\[]{_YEAR}[)\]].*\b(?:part|pt|cd)\s*(?P<part>[1-8])$", re.IGNORECASE)
+_EPISODE = re.compile(r"(?<![a-z0-9])(?:s\d{1,2}[\s._-]*e\d{1,3}|\d{1,2}x\d{2,3})(?!\d)", re.IGNORECASE)
 _CD = re.compile(r"\bcd\s*(?P<part>[1-8])$", re.IGNORECASE)
 _EXTRA = re.compile(r"(?:(?:deleted|extended) scenes?|behind the scenes|bloopers?|outtakes?|gag reel|(?:the )?making of"
                     r"|featurettes?|(?:theatrical )?trailers?|teasers?|extras?|bonus(?: features?)?"
@@ -128,6 +129,18 @@ def part_of(name: str) -> int | None:
     text = " ".join(re.sub(r"[._]", " ", name).split())
     found = _PART_AFTER_YEAR.search(text) or _CD.search(text)
     return int(found["part"]) if found else None
+
+
+def names_an_episode(name: str) -> bool:
+    return bool(_EPISODE.search(name))
+
+
+def names_a_movie(name: str, folder: str) -> bool:
+    """Whether a file is named the way Plex wants a movie: with an edition label, with a part after the year, or
+    like its folder, whose name has a year."""
+    plain, home = (_EDITION_LABEL.sub("", _spaced(text)).strip().casefold() for text in (name, folder))
+    return bool(_EDITION_LABEL.search(name) or _PART_AFTER_YEAR.search(" ".join(re.sub(r"[._]", " ", name).split()))
+                or plain == home and _YEAR_IN_BRACKETS.fullmatch(home))
 
 
 def guesses_from(names: Iterable[str]) -> list[MovieGuess]:

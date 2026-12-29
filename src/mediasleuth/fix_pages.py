@@ -16,7 +16,7 @@ from starlette.datastructures import FormData
 from . import choosing, mover
 from .choosing import find_row, save_show, show_choices, stale_or_none
 from .fixes import Change, Planned, digest, links, plan, show_changes, temp_path
-from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_ending
+from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_ending, without_year
 from .limit import LIMIT_REACHED, message, reset_of
 from .models import FixSet, NameFix
 from .mover import MovesPaused
@@ -25,7 +25,7 @@ from .renamer import AWAY, NO_NOTES, Renamer
 from .pictures import Pictures
 from .review import Item, pick_of
 from .opensubs import explained
-from .runner import Group, Runner, library_group
+from .runner import A_MOVIE, Group, Runner, library_group
 from .scan import InputUnavailable
 from .store import OPEN_FIXES, OPEN_MOVES, AlreadyMoving, Store
 from .tmdb import ServiceError, Tmdb
@@ -136,6 +136,8 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         except NotAShow as problem:
             return page(request, "fix.html", status, away=str(problem), **values)
         group = library_group(reading.show, store, make_tmdb())
+        if group.problem == A_MOVIE:
+            return page(request, "fix.html", status, movie=True, **values)
         for item in reading.items({open_id}):
             opened = choosing.open_item(store, make_tmdb(), item, {}) | {"error": error, "at": at}
             return page(request, "one.html", status, item=item, opened=opened, movies=False, nothing_new=False,
@@ -180,7 +182,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                                            "left to match.", status=409)
         group = library_group(reading.show, store, make_tmdb())
         if not group.ready:
-            return RedirectResponse("/fix/show", 303)
+            return RedirectResponse("/fix" if group.problem == A_MOVIE else "/fix/show", 303)
         batch = runner.start(names_in=reading.show.root)
         return RedirectResponse(f"/batch/{batch}?watching=1&names=1", 303) if batch else after(False)
 
@@ -190,10 +192,10 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         except (InputUnavailable, NotAShow) as problem:
             return away(request, problem)
         tmdb, group = make_tmdb(), Group("", None, (), (), ())
-        guess = show.name
+        guess = without_year(show.name)
         try:
             group = library_group(show, store, tmdb)
-            guess = group.show or guess
+            guess = group.show if group.ready else guess
             if not q and show_id is None and not store.get_choice(str(show.root)):
                 show_id = (guess_show(show.name, tmdb) or {}).get("id")
         except ServiceError as problem:

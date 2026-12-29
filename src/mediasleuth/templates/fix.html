@@ -75,6 +75,10 @@
 {% call top(title(), "", "top-fix") %}{{ about() }}{% endcall %}
 {% call act(away|said, "If the folder has another place now, choose it again." if "reach" in away else "") %}<a class="btn second" href="{{ others }}">Choose another show’s folder</a><a class="btn main" href="/fix">Try again</a>{% endcall %}
 {{ alerts() }}
+{% elif movie %}
+{% call top(title(), "", "top-fix") %}{{ about() }}{% endcall %}
+{% call act("This looks like a movie", "Fix names is only for TV shows.") %}<a class="btn second" href="/fix/show">It’s a show</a><a class="btn main" href="{{ others }}">Choose a show’s folder</a>{% endcall %}
+{{ alerts() }}<div class="w ph2"><div class="sheet"><h2>To rename a movie</h2><p>Put its files in your Input folder. Then open Home, and match the movie there.</p><p>The app takes this for a movie because of how its files are named, and because there are no season folders or episode numbers.</p></div></div>
 {% elif fine %}
 {% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">{% if probable %}There’s nothing you need to fix.{% else %}Everyone is who they say they are.{% endif %}</p>{% endcall %}
 {% call act(count(right|length, "name is", "names are") ~ " right, and " ~ probable|length ~ " probably right." if right and probable else ("The name is" if probable|length == 1 else "All " ~ probable|length ~ " names are") ~ " probably right." if probable else ("The name matches" if right|length == 1 else "All " ~ right|length ~ " names match") ~ " what the app found.") %}<a class="btn main" href="{{ others }}">Choose another show’s folder</a>{% endcall %}

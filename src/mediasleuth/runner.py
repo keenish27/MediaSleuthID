@@ -10,7 +10,7 @@ from pathlib import Path, PurePath
 
 from .fixes import show_changes
 from .jobs import unexpected
-from .library import NotAShow, ShowFolder, guess_show, read_show
+from .library import NotAShow, ShowFolder, guess_show, looks_like_a_movie, names_fit, read_show
 from .limit import LIMIT_REACHED, Reset, forget, learn
 from .matching import (MAX_TRIES_PER_FILE, WAITING, StopDownloads, last_cue_seconds,
                        match_with_downloads, solve, verdict)
@@ -30,6 +30,7 @@ from .store import Store
 from .tmdb import ServiceError, Tmdb
 
 CUT_DIFFERENCE = 0.25
+A_MOVIE = "This looks like a movie, and Fix names is only for TV shows. If it is a show, choose it and its seasons."
 ASK_AGAIN_S = 7 * 86400  # before asking again about an episode without usable subtitles
 EXTRA_WAIT_S = 60  # after the limit resets, in case the clocks differ
 CHECK_EVERY_S = 60
@@ -122,7 +123,11 @@ def library_group(show: ShowFolder, store: Store, tmdb: Tmdb) -> Group:
         if choice:
             title, tmdb_id = choice["show"], choice["tmdb_id"]
             seasons = tuple(sorted(choice["seasons"]))
-        elif found := guess_show(show.name, tmdb):
+        elif looks_like_a_movie(show):
+            problem = A_MOVIE
+        elif (found := guess_show(show.name, tmdb)) and not names_fit(show.name, found["name"]):
+            problem = f"TMDB’s first answer is “{found['name']}”, which doesn’t fit this folder’s name. Choose the show."
+        elif found:
             title, tmdb_id = found["name"], found["id"]
             listed = [season["number"] for season in tmdb.seasons(tmdb_id) if season["number"]]
             here = [number for number in show.seasons if number]

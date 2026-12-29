@@ -3,12 +3,15 @@
 import os
 import re
 import stat
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .models import VideoFile
+from .names import names_a_movie, names_an_episode
 from .naming import TEMP, name_key
 from .scan import VIDEO_EXTENSIONS, InputUnavailable
 
@@ -20,6 +23,8 @@ DEEPEST = 3  # how far down to look for videos that will be left alone
 
 _SEASON = re.compile(r"(?:season|series|s)[\s._-]*(\d{1,4})", re.IGNORECASE)
 _YEAR = re.compile(r"\s*\((\d{4})\)\s*$")
+_SMALL_WORDS = {"a", "an", "and", "at", "for", "in", "of", "on", "or", "series", "show", "the", "to", "tv", "with"}
+_ALIKE = 0.8  # lets a typing mistake through
 
 
 class NotAShow(Exception):
@@ -56,10 +61,36 @@ def season_folder(show: ShowFolder, season: int, now: Path) -> Path:
     return next(iter((*named, *folders)), show.root / usual)
 
 
+def looks_like_a_movie(show: ShowFolder) -> bool:
+    names = [video.path.stem for video in show.videos]
+    return (not show.seasons and not show.linked_seasons and not any(map(names_an_episode, names))
+            and any(names_a_movie(name, show.root.name) for name in names))
+
+
+def without_year(folder_name: str) -> str:
+    return _YEAR.sub("", folder_name) or folder_name
+
+
+def names_fit(folder_name: str, show_name: str) -> bool:
+    """Whether a folder could be named after this show. TMDB can answer with a show that has another name entirely."""
+    ours, theirs = _words(without_year(folder_name)), _words(show_name)
+    if any(word in theirs and not word.isdigit() for word in ours):
+        return True
+    a, b = "".join(ours), "".join(theirs)
+    return a == b or min(len(a), len(b)) >= 3 and (a in b or b in a) or SequenceMatcher(None, a, b).ratio() >= _ALIKE
+
+
+def _words(name: str) -> list[str]:
+    """The words that matter, without accents and apostrophes."""
+    text = "".join(c for c in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(c))
+    words = re.findall(r"\w+", re.sub("['’*.]", "", text))
+    return [word for word in words if word not in _SMALL_WORDS] or words
+
+
 def guess_show(name: str, tmdb: "Tmdb") -> dict | None:
     """The show a folder is named after; a year in brackets picks between shows of one name."""
     year = _YEAR.search(name)
-    found = tmdb.search_show(_YEAR.sub("", name) or name)
+    found = tmdb.search_show(without_year(name))
     if year:
         found = [show for show in found if show["year"] == year[1]] or found
     return found[0] if found else None

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from mediasleuth import library
-from mediasleuth.library import (NotAShow, guess_show, read_show, season_folder, season_number,
+from mediasleuth.library import (NotAShow, guess_show, looks_like_a_movie, names_fit, read_show, season_folder, season_number,
                                  subtitle_ending, subtitle_files)
 from mediasleuth.scan import InputUnavailable
 
@@ -195,3 +195,39 @@ def test_year_in_the_folder_picks_the_show():
     assert guess_show("The Ashton Family", tmdb)["id"] == 0
     assert guess_show("The Ashton Family (1999)", tmdb)["id"] == 0
     assert guess_show("Nothing", Search()) is None
+
+
+@pytest.mark.parametrize("folder, show", [
+    ("The Ashton Family", "Ashton Family"), ("Ashton Family (1964)", "The Ashton Family"),
+    ("Captain Foxtail", "Captain Foxtail: The Tail Master"), ("Its Always Foggy", "It's Always Foggy in Dover"),
+    ("Stilness", "The Stillness"), ("SG1", "Harbor SG-1"), ("9-1-1", "9-1-1"), ("24", "24"),
+    ("CLIFF", "C*L*I*F*F"), ("Café Noir", "Cafe Noir"), ("The Who", "The Who"), ("灯台の物語", "灯台の物語 第二章")])
+def test_a_name_that_fits(folder, show):
+    assert names_fit(folder, show)
+
+
+@pytest.mark.parametrize("folder, show", [
+    ("The Moth The Fall of the Lamp (1995)", "The Keepers"), ("The Moth", "The Keepers"), ("Foxtail 2", "Harbor 2"),
+    ("Show of the Sea", "The Lamp Show"), ("灯台の物語", "Harbor")])
+def test_a_name_that_doesnt_fit(folder, show):
+    assert not names_fit(folder, show)
+
+
+@pytest.mark.parametrize("files, movie", [
+    (["Moth (1995) {edition-Extended Edition} - part 1.mkv", "Moth (1995) {edition-Extended Edition} - part 2.mkv"], True),
+    (["Moth (1995) - pt1.mkv", "Moth (1995) - pt2.mkv"], True),
+    (["Moth (1995).mkv"], True), (["Moth (1995).mkv", "Making of.mkv"], True),
+    (["moth.(1995).mkv"], True), (["title_t00.mkv", "title_t01.mkv"], False), (["Moth.mkv"], False),
+    (["Moth (1995) - Pilot.mkv", "Moth (1995) - The Lamp.mkv"], False),
+    (["Moth (1995) - S01E01 - part 1.mkv", "Moth (1995) - S01E02 - part 2.mkv"], False),
+    (["Moth (1995) 1x01 part 1.mkv"], False), (["Moth CD2.mkv"], False),
+    (["Season 01/Moth (1995) - part 1.mkv"], False), (["Moth (1995).mkv", "Specials/x.mkv"], False)])
+def test_a_movie_folder_is_recognized_by_its_names(tmp_path, files, movie):
+    root = tmp_path / "Moth (1995)"
+    fill(root, *files)
+    assert looks_like_a_movie(read_show(root)) == movie
+
+
+def test_a_folder_without_a_year_is_not_a_movies(tmp_path):
+    fill(tmp_path / "Moth", "Moth.mkv")
+    assert not looks_like_a_movie(read_show(tmp_path / "Moth"))
