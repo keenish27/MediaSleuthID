@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .library import ShowFolder, season_folder, season_number, subtitle_ending
+from .matching import HOLDS_TWO, NOT_CHOSEN
 from .models import Pick, VideoFile
 from .mover import ROUNDING_NS, is_protected
 from .naming import LONGEST_NAME, TEMP, CannotName, library_path, name_key
@@ -62,7 +63,8 @@ class Change:
     """A video, and the name it should have.
 
     kind: wrong (its name says another episode, or none), wording (the right episode, written or
-    filed differently), right, or unsure (`new` is a guess, if there is one).
+    filed differently), right, probable (a guess, but the episode in its name), or unsure (`new` is a
+    guess, if there is one).
     """
 
     item: Item
@@ -84,6 +86,7 @@ class Planned:
 def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
     """Each item's tick box is set to suit renaming: only a sure, wrong name starts ticked."""
     found = []
+    answers = Counter(code for item in items if (pick := pick_of(item.row)) for code in pick.codes)
     for item in items:
         old, pick, new = item.row.file.path, pick_of(item.row), None
         if pick:
@@ -93,7 +96,7 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
                 pass
         same = new is not None and _written(new) == _written(old)
         if new is None or not item.can_tick or item.kind not in ("Strong", "Likely", CHOICE):
-            kind = "unsure"
+            kind = "probable" if _probable(item, answers) else "unsure"
         elif same:
             kind = "right"
         else:
@@ -105,6 +108,16 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
         found.append(Change(replace(item, can_tick=can_tick, default=default, ticked=ticked),
                             old, new, kind, ticked))
     return found
+
+
+def _probable(item: Item, answers: Counter) -> bool:
+    """Whether a guess is the episode in the file's name, and nothing but proof is missing."""
+    result = item.row.result
+    if item.kind != "Unsure" or item.stopped or not item.guesses:
+        return False
+    guess = result.episode
+    return ({(guess.season, guess.number)} == _codes_in(item.row.file.path.name) and answers[guess.code] == 1
+            and result.reason != HOLDS_TWO and not result.reason.endswith(NOT_CHOSEN))
 
 
 def _new_path(old: Path, pick: Pick, show: ShowFolder) -> Path:

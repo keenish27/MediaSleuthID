@@ -732,6 +732,16 @@ def test_its_own_subtitles_overrule_one_misfiled_version():
     assert r.strong and r.episode.number == 1
 
 
+def test_credits_and_its_own_subtitles_overrule_two_misfiled_versions():
+    r = one(seen(*by(1), spoken=talk(1)), credited(), {"S01E01": talk(1), "S01E05": [talk(1), another(1)]})
+    assert r.strong and r.episode.number == 1
+
+
+def test_a_title_and_a_summary_do_not_overrule_two_misfiled_versions():
+    r = one(seen("IT RUNS DEEPER", spoken=talk(1)), credited(overviews=SPOKEN), {"S01E05": [talk(1), another(1)]})
+    assert not r.strong and "disagree" in r.reason
+
+
 def test_the_named_episode_is_downloaded_to_settle_a_disagreement():
     library = Library({1: [talk(1)]})
     outcome = match_with_downloads({"a": seen(*by(1), spoken=talk(1))}, credited(),

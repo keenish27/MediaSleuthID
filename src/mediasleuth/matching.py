@@ -48,7 +48,8 @@ _LIKELY = {"title": "Title card fits this episode. Not confirmed.",
            "credits": "Credits fit this episode. Not confirmed.",
            "summary": "Dialogue fits this episode's summary. Not confirmed."}
 _NARROWING = {"length", "shared credits"}  # too weak to count without another kind
-_TOO_LONG = "It may hold two episodes: it runs much longer than this one"
+HOLDS_TWO = "It may hold two episodes: it runs much longer than this one"
+NOT_CHOSEN = "which isn't in the chosen season"
 TOO_CLOSE = "Two episodes scored too close together"
 ONLY_LEFT = "It's the only episode left"
 NOTHING_COMPARED = "No known subtitles have been compared yet"
@@ -241,10 +242,12 @@ class _Table:
         return dict(found)
 
     def _disputes(self, key: str) -> dict[str, int]:
-        """Those that could still be right. Subtitles numbered in another order are not: the credits of this file and
-        of another one then name an episode each."""
+        """Those that could still be right. Subtitles numbered in another order are not: this file's credits then agree
+        with its own subtitles, or the credits of this file and of another one name an episode each."""
         found = self._ruled_out_matches(key)
         own = self._credited(key)
+        if own and any(c.kind == "subtitles" and c.alone and c.code == own for c in self.clues(key)):
+            return {}
         return {code: number for code, number in found.items()
                 if not own or not any(self._is_that_episode(other, code, own) for other in self.files if other != key)}
 
@@ -410,11 +413,9 @@ class _Table:
     def _judge(self, key: str, clues: list[Clue]) -> tuple[str, str | None, str]:
         """(strong, likely or unsure, episode code, reason), looking at this file alone."""
         if key in self.fit and not self.allowed(key):
-            return "unsure", None, (f"The credits fit {', '.join(sorted(self.fit[key]))}, "
-                                    "which isn't in the chosen season")
+            return "unsure", None, (f"The credits fit {', '.join(sorted(self.fit[key]))}, {NOT_CHOSEN}")
         if key in self.elsewhere:
-            return "unsure", None, (f"The title card fits {self.elsewhere[key].code}, "
-                                    "which isn't in the chosen season")
+            return "unsure", None, (f"The title card fits {self.elsewhere[key].code}, {NOT_CHOSEN}")
         naming = [c for c in clues if c.kind not in _NARROWING]
         if not naming:
             return "unsure", None, ""
@@ -436,7 +437,7 @@ class _Table:
             return "unsure", None, disagreement(said)
         duration, runtime = self.files[key].duration_s, self.by_code[code].runtime_min
         if duration and runtime and duration / 60 >= TOO_LONG * runtime:
-            return "unsure", code, _TOO_LONG
+            return "unsure", code, HOLDS_TWO
         alone = [c for c in naming if c.alone]
         if alone:
             return "strong", code, _ALONE[alone[0].kind]

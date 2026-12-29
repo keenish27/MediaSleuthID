@@ -45,6 +45,33 @@ def test_sections_come_in_order_and_empty_ones_are_left_out(fix):  # noqa: F811
     assert "New name: Atlantic Lighthouses - S03E02 - Older 2.mkv" in text
 
 
+def test_a_guess_that_is_already_the_name_needs_nothing(fix):  # noqa: F811
+    fix.add(named("S03E01"), "S03E01")
+    fix.add(named("S04E01"), "S04E01", "unsure")
+    page = fix.page()
+    text = words(page)
+    assert "Probably right (1)" in text and "Already right (1)" in text and "Unsure (" not in text
+    assert "Same as the app's best guess, but not proven." in text and "because unsure" in text
+    assert "1 name is right, and 1 probably right." in words(bar(page)) and "nothing you need to fix" in text
+    assert "who they say they are" not in text and 'name="tick"' not in page and "Choose episode" not in page
+
+
+def test_only_a_guess_that_differs_needs_an_answer(fix):  # noqa: F811
+    fix.add(named("S04E01"), "S04E01", "unsure")
+    fix.add(named("S04E02"), "S04E03", "unsure")
+    page = fix.page()
+    text = words(page)
+    assert "1 file needs your answer" in words(bar(page)) and "1 to check" in page
+    assert text.index("Unsure (1)") < text.index("Probably right (1)")
+
+
+def test_nothing_needs_an_answer_while_files_wait_to_be_matched(fix):  # noqa: F811
+    fix.add(named("S04E01"), "S04E01", "unsure")
+    fix.put(named("S04E02"))
+    text = words(bar(fix.page()))
+    assert "Nothing to fix so far" in text and "0 files" not in text
+
+
 def test_linked_files_say_so_on_each_row(fix):  # noqa: F811
     fix.add(named("S04E01"), "S04E02")
     fix.add(named("S04E02"), "S04E01", "likely")

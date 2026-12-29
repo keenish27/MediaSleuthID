@@ -3,8 +3,8 @@
 {% set current = "Fix names" %}
 {% set body = "renamed moved" if renamed else "fixn" %}
 {% set n = reading.unmatched if reading else 0 %}
-{% set wrong, unsure, wording, right = (reading.of("wrong"), reading.of("unsure"), reading.of("wording"), reading.of("right")) if reading else ([], [], [], []) %}
-{% set fine = right and not (wrong or unsure or wording or n) %}
+{% set wrong, unsure, wording, probable, right = (reading.of("wrong"), reading.of("unsure"), reading.of("wording"), reading.of("probable"), reading.of("right")) if reading else ([], [], [], [], []) %}
+{% set fine = (right or probable) and not (wrong or unsure or wording or n) %}
 {% block refresh %}{% if fixes.running %}{{ kit.live(2) }}{% endif %}{% endblock %}
 {% macro half_videos() %}{{ count(half|map(attribute="files")|sum(start=())|selectattr("video")|list|length, "file is", "files are") }}{% endmacro %}
 {% macro title() %}{% if fixes.running %}Renaming files{% elif interrupted %}Renaming was interrupted{% elif half %}{{ half_videos() }} only partly renamed{% elif fixes.paused and waiting %}Renaming is paused{% elif waiting %}{{ sizes(waiting) }} {{ "is" if sizes(waiting) == "1 file" else "are" }} waiting to be renamed{% elif renamed %}{{ count(renamed|length, "file") }} renamed{% elif reading %}{{ reading.show.name }}{% elif folder %}{{ folder.name }}{% else %}Fix names{% endif %}{% endmacro %}
@@ -28,12 +28,12 @@
 {% macro sent(item) %}{% if not protected %}<input type="hidden" name="row" value="{{ item.id }}"><input type="hidden" name="seen-{{ item.id }}" value="{{ item.seen }}">{% endif %}{% endmacro %}
 {% macro edit(change) %}{% set label = "Choose episode" if change.kind == "unsure" else "Edit match" %}<button class="btn" formaction="/fix/open" name="open" value="{{ change.item.id }}" aria-label="{{ label }} for {{ change.old.name }}">{{ label }}</button>{% endmacro %}
 {% macro answer(item) %}{% if item.row.pick or not item.guesses %}<b>{{ item.choice }}</b>{% else %}<b>{{ item.guesses[0].code }}</b> {{ item.guesses[0].title }}{% endif %}{% endmacro %}
-{% macro row(change, linked="") %}{% set item = change.item %}{% set can = item.can_tick and not protected and change.kind != "unsure" %}
+{% macro row(change, linked="") %}{% set item = change.item %}{% set can = item.can_tick and not protected and change.kind not in ("unsure", "probable") %}
 <tr id="file-{{ item.id }}"{% if not can %} class="off"{% endif %}><td class="cb">{{ sent(item) }}{% if can %}<label><input type="checkbox" name="tick" value="{{ item.id }}"{% if item.ticked %} checked{% endif %} aria-label="Rename {{ change.old.name }} to {{ change.new.name }}"></label>{% endif %}</td>
 <td class="pc">{{ still("/fix", item) }}</td>
 <td class="fi">{{ tag(change.old.name) }}{% if not change.new or change.new.parent != change.old.parent %} <span class="sub">In {{ inside(change.old.parent) if change.old.parent != folder else "the show’s own folder" }}</span>{% endif %}</td>
-<td class="ma">{% if change.kind == "wording" %}<span class="mo">New name: </span><b>{{ kit.name(change.new.name) }}</b>{% elif change.kind == "unsure" %}{% if item.guesses %}Best guess: {{ answer(item) }}{% else %}No guess yet{% endif %}{% else %}<span class="mo">Really is </span>{{ answer(item) }}{% endif %}{% if change.new and change.new.parent != change.old.parent %} <span class="sub">Goes to {{ inside(change.new.parent) }}</span>{% endif %} <span class="sub{{ " stays" if can }}">Not included, keeps its name</span>{% if linked %} <span class="sub">{{ linked }}</span>{% endif %}</td>
-<td class="hs">{{ kit.sure(item.kind) }} <span class="why2">{{ reason(item) }}{% for note in item.notes %} {{ note }}{% endfor %}</span></td>
+<td class="ma">{% if change.kind == "wording" %}<span class="mo">New name: </span><b>{{ kit.name(change.new.name) }}</b>{% elif change.kind == "probable" %}Same as the app’s best guess, but not proven.{% elif change.kind == "unsure" %}{% if item.guesses %}Best guess: {{ answer(item) }}{% else %}No guess yet{% endif %}{% else %}<span class="mo">Really is </span>{{ answer(item) }}{% endif %}{% if change.new and change.new.parent != change.old.parent and change.kind != "probable" %} <span class="sub">Goes to {{ inside(change.new.parent) }}</span>{% endif %}{% if change.kind != "probable" %} <span class="sub{{ " stays" if can }}">Not included, keeps its name</span>{% endif %}{% if linked %} <span class="sub">{{ linked }}</span>{% endif %}</td>
+<td class="hs">{% if change.kind != "probable" %}{{ kit.sure(item.kind) }} {% endif %}<span class="why2">{{ reason(item) }}{% for note in item.notes %} {{ note }}{% endfor %}</span></td>
 <td class="ac">{{ edit(change) }}</td></tr>{% endmacro %}
 {% macro heads(third, id) %}<thead><tr><th scope="col">Include</th><th scope="col"><span class="vh">Picture</span></th><th scope="col">Current name</th><th scope="col">{{ third }}</th><th scope="col">How sure, and why {{ kit.sure_tip(number=id) }}</th><th scope="col"><span class="vh">Action</span></th></tr></thead>{% endmacro %}
 {% macro minor(id, title, changes, note, third) %}{% if changes %}<section class="sheet" aria-labelledby="{{ id }}"><h2 id="{{ id }}">{{ title }} ({{ changes|length }})</h2><p>{{ note }}</p><table class="t2 cols fixt">{{ heads(third, id) }}<tbody>{% for change in changes %}{{ row(change) }}{% endfor %}</tbody></table></section>{% endif %}{% endmacro %}
@@ -76,9 +76,9 @@
 {% call act(away|said, "Check that its drive is connected. If you’ve changed the drive, choose the folder again. Your matches are saved." if "reach" in away else "") %}<a class="btn second" href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a><a class="btn main" href="/fix">Try again</a>{% endcall %}
 {{ alerts() }}
 {% elif fine %}
-{% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">Everyone is who they say they are.</p>{% endcall %}
-{% call act(("The name matches" if right|length == 1 else "All " ~ right|length ~ " names match") ~ " what the app found.") %}<a class="btn main" href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a>{% endcall %}
-{{ alerts() }}{{ notes() }}<form method="post" action="/fix/check"><div class="w ph2">{{ which() }}{{ rest() }}</div></form>
+{% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">{% if probable %}There’s nothing you need to fix.{% else %}Everyone is who they say they are.{% endif %}</p>{% endcall %}
+{% call act(count(right|length, "name is", "names are") ~ " right, and " ~ probable|length ~ " probably right." if right and probable else ("The name is" if probable|length == 1 else "All " ~ probable|length ~ " names are") ~ " probably right." if probable else ("The name matches" if right|length == 1 else "All " ~ right|length ~ " names match") ~ " what the app found.") %}<a class="btn main" href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a>{% endcall %}
+{{ alerts() }}{{ notes() }}<form method="post" action="/fix/check"><div class="w ph2">{{ which() }}{{ likely_right() }}{{ rest() }}</div></form>
 {% elif not reading.found %}
 {% call top(title(), kit.steps(1, "Rename"), "top-fix") %}{{ about() }}{% endcall %}
 {% if n %}{% call act("The app hasn’t looked at " ~ count(n, "file") ~ " yet", "Matching changes nothing in this folder.") %}{{ post("/fix/match", "Match " ~ count(n, "file"), "main") }}{% endcall %}{% else %}{% call act("There are no files to check in this folder") %}<a class="btn main" href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a>{% endcall %}{% endif %}
@@ -93,17 +93,20 @@
 <table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, text in linked %}<tbody{% if text %} class="lk2"{% endif %}>{% for change in changes %}{{ row(change, text) }}{% endfor %}</tbody>{% endfor %}</table></section>{% endif %}
 {{ minor("unsure", "Unsure", unsure, "The app can’t tell. Choose the episode, or leave the name as it is.", "Really is") }}
 {{ minor("wording", "Right episode, written differently", wording, "Include any you want written the app’s way.", "New name") }}
+{{ likely_right() }}
 {{ rest() }}</div>
 {# Last in the page, so that its number can count the boxes above it. It is shown under the header. #}
 {% if protected %}{% call act("This folder is protected.", "The app can check the names, but won’t change them.") %}{% endcall %}
 {% elif wrong or wording %}{% call act(picked, some) %}<button class="btn main"><span class="nph">Next: see new names</span><span class="ph">Next: new names (<span class="live"></span>)</span></button>{% endcall %}
-{% else %}{% call act(count(unsure|length, "file needs", "files need") ~ " your answer", "Choose the episode, or leave the name as it is.") %}{% endcall %}{% endif %}
+{% elif unsure %}{% call act(count(unsure|length, "file needs", "files need") ~ " your answer", "Choose the episode, or leave the name as it is.") %}{% endcall %}
+{% else %}{% call act("Nothing to fix so far", "The app hasn’t looked at every file yet.") %}{% endcall %}{% endif %}
 </form>
 {% endif %}
 {% endblock %}
 {% set picked %}<span class="live"></span> of {{ count(wrong|length + unsure|length + wording|length, "file") }} selected{% endset %}
 {% set some %}<span class="some">Check the ones that look right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
 {% macro alone_list() %}<details class="fold"{% if leftovers %} open{% endif %}><summary>{{ kit.icon("chevron") }}Left alone ({{ reading.left_alone|length }})</summary><p>Extras, specials and links. The app doesn’t change these.</p><ul>{% for path in reading.left_alone %}<li><span>{{ inside(path) }}</span></li>{% endfor %}</ul></details>{% endmacro %}
+{% macro likely_right() %}{{ minor("probable", "Probably right", probable, "The app’s best guess is the episode in their name. There’s nothing you need to do.", "Best guess") }}{% endmacro %}
 {% macro rest() %}{% if right or reading.left_alone %}<div class="sheet">{% if right %}<details class="fold"><summary>{{ kit.icon("chevron") }}Already right ({{ right|length }})</summary><ul>{% for change in right %}<li id="file-{{ change.item.id }}"><span>{{ kit.name(change.old.name) }}</span>{{ edit(change) }}</li>{% endfor %}</ul></details>{% endif %}
 {% if reading.left_alone %}{{ alone_list() }}{% endif %}</div>{% endif %}
 <div class="tail"><div class="again"><button class="btn" formaction="/fix/match">Match again</button><p>Matches every file here again, except where you chose the episode yourself. It may use subtitle downloads.</p></div></div>{% endmacro %}

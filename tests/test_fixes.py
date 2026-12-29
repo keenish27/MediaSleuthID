@@ -10,6 +10,7 @@ import pytest
 
 from mediasleuth.fixes import TEMP, changes, digest, links, order, plan, temp_path
 from mediasleuth.library import ShowFolder, season_number, subtitle_files
+from mediasleuth.matching import HOLDS_TWO, NOT_CHOSEN, WAITING
 from mediasleuth.models import Episode, MatchResult, Pick, ReviewRow, VideoFile
 from mediasleuth.naming import name_key
 from mediasleuth.review import as_item
@@ -133,14 +134,15 @@ class Folder:
     def __init__(self):
         self.items, self.places, self.extra = [], {}, {}
 
-    def add(self, place, code=None, kind="strong", pick=None, ticked=None, size=None, mtime_ns=None):
+    def add(self, place, code=None, kind="strong", pick=None, ticked=None, size=None, mtime_ns=None,
+            reason="", rejected=()):
         """A video at `place` that was matched to the episode `code`."""
         id = len(self.items) + 1
         path = ROOT / place
         file = VideoFile(path, str(Path(place).parent), size or 1000 + id, mtime_ns or id * 10**10)
         result = MatchResult(file.key, episode(code) if code else None, kind == "strong", 0.5, None, 0.0,
-                             "", kind == "likely")
-        row = ReviewRow(id, file, 1, {"tmdb_id": 7}, result, pick, ticked, ())
+                             reason, kind == "likely")
+        row = ReviewRow(id, file, 1, {"tmdb_id": 7}, result, pick, ticked, rejected)
         self.items.append(as_item(row, {}, True))
         self.places[path] = file
         return id
@@ -204,6 +206,33 @@ def test_right_wrong_wording_and_unsure(folder):
     assert found[5].new is None and not found[5].item.can_tick
     assert found[6].new == ROOT / named("S01E08")
     assert found[8].new == ROOT / "Featurettes/Behind the Scenes.mkv"
+
+
+def test_a_guess_that_is_the_episode_in_the_name_is_probable(folder):
+    folder.add(named("S01E01"), "S01E01", kind="unsure")
+    folder.add("Season 01/s01e02.mkv", "S01E02", kind="unsure")
+    folder.add(named("S01E03"), "S01E04", kind="unsure")
+    folder.add(named("S01E05").replace("S01E05", "S01E05-E06"), "S01E05", kind="unsure")
+    assert kinds(folder) == ["probable", "probable", "unsure", "unsure"]
+    assert not any(change.item.can_tick or change.ticked for change in folder.changes())
+
+
+@pytest.mark.parametrize("reason", [HOLDS_TWO, f"The credits fit S02E01, {NOT_CHOSEN}", WAITING])
+def test_a_guess_with_a_reason_to_look_stays_unsure(folder, reason):
+    folder.add(named("S01E01"), "S01E01", kind="unsure", reason=reason)
+    assert kinds(folder) == ["unsure"]
+
+
+@pytest.mark.parametrize("kind", ["unsure", "strong"])
+def test_a_guess_that_another_file_shares_stays_unsure(folder, kind):
+    folder.add(named("S01E01"), "S01E01", kind="unsure")
+    folder.add("Season 01/x.mkv", "S01E01", kind=kind)
+    assert kinds(folder)[0] == "unsure"
+
+
+def test_a_guess_the_user_said_no_to_stays_unsure(folder):
+    folder.add(named("S01E01"), "S01E01", kind="unsure", rejected=("S01E01",))
+    assert kinds(folder) == ["unsure"]
 
 
 def test_right_episode_in_the_wrong_season_folder_is_wording(folder):
