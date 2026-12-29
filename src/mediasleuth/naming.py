@@ -9,11 +9,13 @@ from .models import Movie, Pick, Show
 # {show} is the show's name, with its year if another show has the same name
 EPISODE_NAME = "TV Shows/{show}/Season {season}/{show} - {code} - {title}"
 EXTRA_NAME = "TV Shows/{show}/Featurettes/{name}"
-MOVIE_NAME = "Movies/{movie}/{movie}"
-MOVIE_FLAT = "Movies/{movie}"  # for people who don't want a folder for each movie
-MOVIE_PART = "Movies/{movie}/{movie} - pt{part}"
-MOVIE_EXTRA = "Movies/{movie}/Featurettes/{name}"
+# {edition} is Plex's label, such as {edition-Extended Edition}, or empty
+MOVIE_NAME = "Movies/{movie} {edition}/{movie} {edition}"
+MOVIE_FLAT = "Movies/{movie} {edition}"  # for people who don't want a folder for each movie
+MOVIE_PART = "Movies/{movie} {edition}/{movie} {edition} - pt{part}"
+MOVIE_EXTRA = "Movies/{movie} {edition}/Featurettes/{name}"
 MOST_PARTS = 8  # as many as Plex joins
+LONGEST_EDITION = 32  # characters, in Plex
 LONGEST_NAME = 255  # bytes, on every common disk
 TEMP = ".mediasleuth-temp"  # added to the old name, so Plex ignores it and people can read it
 
@@ -23,6 +25,10 @@ _RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])(?=\.|$)", re.IGNORE
 
 class CannotName(Exception):
     """No usable name can be made. The message is safe to show."""
+
+
+class BadEdition(CannotName):
+    """The edition is what can't be used."""
 
 
 def clean(text: str) -> str:
@@ -46,18 +52,30 @@ def tv_path(show: Show, pick: Pick, suffix: str,
 
 
 def movie_path(movie: Movie, suffix: str, typed: str = "", part: int | None = None,
-               own_folder: bool = True) -> PurePath:
+               own_folder: bool = True, edition: str = "") -> PurePath:
     """Where a movie, one part of it or an extra goes, relative to the Finished folder."""
     if typed and part is not None:
         raise CannotName("A file can be a part or an extra, not both.")
     if part is not None and not 1 <= part <= MOST_PARTS:
         raise CannotName(f"A part's number must be from 1 to {MOST_PARTS}.")
-    values = {"movie": movie.short, "title": movie.title, "part": str(part)}
+    values = {"movie": movie.short, "title": movie.title, "part": str(part),
+              "edition": _edition_label(edition)}
     needed = {"movie": "The movie's title", "title": "The movie's title"}
     if typed:
         return _fill(MOVIE_EXTRA, values | {"name": _typed_name(typed, suffix)}, "name", suffix, needed)
     pattern = MOVIE_PART if part else MOVIE_NAME if own_folder else MOVIE_FLAT
     return _fill(pattern, values, None, suffix, needed)
+
+
+def _edition_label(edition: str) -> str:
+    if not edition:
+        return ""
+    name = clean(re.sub(r"[{}]", "", edition))
+    if not _usable(name):
+        raise BadEdition("An edition needs at least one letter or number.")
+    if len(name) > LONGEST_EDITION:
+        raise BadEdition(f"This edition has {len(name)} characters. Plex allows up to {LONGEST_EDITION}. Make it shorter.")
+    return f"{{edition-{name}}}"
 
 
 def _typed_name(typed: str, suffix: str) -> str:

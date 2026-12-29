@@ -27,7 +27,8 @@ class Choice:
 
 CHOICES = {choice.slug: choice for choice in (
     Choice("movies", "movie_folders", "Movie filing", "How movies are put in the Finished folder. Movies in several "
-           "parts, and extras, always get a folder. Files already in Finished stay where they are.",
+           "parts, and extras, always get a folder. An edition, such as Extended Edition, goes in the names too. "
+           "Files already in Finished stay where they are.",
            ("A folder for each movie", "Movies/Moth (1995)/Moth (1995).mkv"),
            ("Straight in Movies", "Movies/Moth (1995).mkv")),
     Choice("listening", "use_speech", "Listen when there are no subtitles",

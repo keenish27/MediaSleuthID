@@ -10,6 +10,7 @@ from pathlib import Path, PurePath
 from .matching import CLUE_LABELS, NEEDS_SUBTITLES, NO_MATCH, NOTHING_COMPARED, ONLY_LEFT, TOO_CLOSE, WAITING
 from .models import FileClues, MatchResult, Move, Pick, ReviewRow, Show, Title
 from .mover import is_protected, unchanged
+from .names import edition_from
 from .naming import CannotName, movie_path, name_key, tv_path
 from .scan import VIDEO_EXTENSIONS
 
@@ -87,7 +88,9 @@ def pick_of(row: ReviewRow) -> Pick | None:
     """The user's choice, or else the app's match."""
     if row.pick:
         return row.pick
-    return Pick((row.result.episode,)) if row.result.episode else None
+    if not row.result.episode:
+        return None
+    return Pick((row.result.episode,), edition=edition_from(row.file.names) if is_movie(row) else "")
 
 
 def is_movie(row: ReviewRow) -> bool:
@@ -106,7 +109,7 @@ def place_for(row: ReviewRow, show: Show | None, own_folder: bool) -> PurePath:
     """Where the file would go inside Finished. Raises CannotName. Movies need no show."""
     pick, suffix = pick_of(row), row.file.path.suffix
     if is_movie(row):
-        return movie_path(pick.episodes[0], suffix, pick.typed, pick.part, own_folder)
+        return movie_path(pick.episodes[0], suffix, pick.typed, pick.part, own_folder, pick.edition)
     return tv_path(show, pick, suffix)
 
 
@@ -148,7 +151,7 @@ def as_item(row: ReviewRow, done: dict[str, Path], same: bool | None, marked: bo
     `marked` is whether the file is marked as a movie now, and `choice` what the user chose for its folder.
     """
     pick, result = pick_of(row), row.result
-    refused = not row.pick and bool(set(pick.codes if pick else ()) & set(row.rejected))
+    refused = not row.pick and pick is not None and any(e.code in row.rejected for e in pick.episodes)
     kind = CHOICE if row.pick else "Unsure" if refused else kind_of(result)
     codes = pick.codes if pick else ()
     notes = []
@@ -195,15 +198,21 @@ def describe(pick: Pick | None) -> str:
     if pick is None:
         return "No guess"
     if pick.typed:
-        return f"“{pick.typed}”, " + (f"an extra of {pick.episodes[0].short}" if pick.episodes
+        return f"“{pick.typed}”, " + (f"an extra of {pick.episodes[0].short}{_edition(pick)}" if pick.episodes
                                       else "in Featurettes")
-    return " + ".join(e.label for e in pick.episodes) + (f", part {pick.part}" if pick.part else "")
+    return " + ".join(e.label for e in pick.episodes) + _edition(pick) + (f", part {pick.part}" if pick.part else "")
+
+
+def _edition(pick: Pick) -> str:
+    return f", {pick.edition}" if pick.edition else ""
 
 
 def _called(pick: Pick, code: str) -> str:
     """What a page calls one of the choice's codes."""
     if pick.part:
-        return f"Part {pick.part} of {pick.episodes[0].short}"
+        return f"Part {pick.part} of {pick.episodes[0].short}{_edition(pick)}"
+    if pick.edition:
+        return f"{pick.episodes[0].short}{_edition(pick)},"
     return next(e.short for e in pick.episodes if e.code == code)
 
 

@@ -125,6 +125,7 @@ After your login, the first start asks for a look, your folders and your keys. Y
    | TV disc | `Night Show S1 D1` | `DISC_1` |
    | Movie | `Night Movie (1986)` | `NEW_FOLDER` |
    | Movie file without a folder | `Night Movie (1986).mkv` | `title_t00.mkv` |
+   | Another edition of a movie | `Night Movie (1986) Extended Edition` | `Night Movie 2` |
 
 2. Home has a card for each show and movie. Press Match on a card, or Match all. If the app can't tell
    whether something is a show or a movie, its card asks.
@@ -164,8 +165,26 @@ To file one part of a movie or an extra, press Edit match on Review:
 - For an extra, choose the movie and type a name. It becomes
   `Movies/Moth (1995)/Featurettes/Bloopers.mkv`. Plex shows extras only for movies that have a folder.
 
-Not possible yet: finding the parts of a movie automatically, joining them, editions such as a
-director's cut, and Fix names for movies.
+#### Editions
+
+An edition is another version of a movie, such as an extended edition or a director's cut. Its name goes on both the
+folder and the file, the way Plex reads it:
+
+`Movies/Moth (1995) {edition-Extended Edition}/Moth (1995) {edition-Extended Edition}.mkv`
+
+- The app reads the edition from the file's name, or else its folder's. It keeps a `{edition-...}` label as it is, and
+  knows common words such as Extended Edition, Director's Cut, Unrated or Theatrical Cut. Single words such as Uncut
+  count only in brackets or after the year, because they can also be part of a title.
+- It never guesses an edition from a movie's length. If the name doesn't say, press Edit match on Review and type it.
+  To take one away, empty the box.
+- Two editions of a movie aren't duplicates, so you can keep both. With movies straight in Movies, only the file has
+  the label.
+- For a part, the edition comes first: `Moth (1995) {edition-Extended Edition} - pt1.mkv`. An extra goes in the folder
+  of the edition you type.
+- Plex allows 32 characters, and [says](https://support.plex.tv/articles/naming-and-organizing-your-movie-media-files/)
+  that editions need Plex Pass.
+
+Not possible yet: finding the parts of a movie automatically, joining them, and Fix names for movies.
 
 ## Fix names
 

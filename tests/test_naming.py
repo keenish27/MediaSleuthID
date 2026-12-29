@@ -3,7 +3,7 @@ import unicodedata
 import pytest
 
 from mediasleuth.models import Episode, Movie, Pick, Show
-from mediasleuth.naming import CannotName, clean, library_path, movie_path, name_key, tv_path
+from mediasleuth.naming import BadEdition, CannotName, clean, library_path, movie_path, name_key, tv_path
 
 AD = Show(7589, "Atlantic Lighthouses", "2003")
 
@@ -183,6 +183,32 @@ def test_part_outside_one_to_eight_is_refused(part):
         movie_path(VIOLET, ".mkv", part=part)
 
 
+LONG_CUT = "The Violet (1999) {edition-Long Cut}"
+
+
+@pytest.mark.parametrize("options, expected", [
+    ({}, f"Movies/{LONG_CUT}/{LONG_CUT}.mkv"),
+    ({"own_folder": False}, f"Movies/{LONG_CUT}.mkv"),
+    ({"part": 2}, f"Movies/{LONG_CUT}/{LONG_CUT} - pt2.mkv"),
+    ({"part": 2, "own_folder": False}, f"Movies/{LONG_CUT}/{LONG_CUT} - pt2.mkv"),
+    ({"typed": "Bloopers"}, f"Movies/{LONG_CUT}/Featurettes/Bloopers.mkv"),
+])
+def test_edition_goes_on_the_folder_and_the_file(options, expected):
+    assert str(movie_path(VIOLET, ".mkv", edition="Long Cut", **options)) == expected
+
+
+@pytest.mark.parametrize("edition, name", [
+    ("x" * 32, "x" * 32), ("Cut: {one/two}", "Cut - one-two"), ("../Up", "Up"), ("{title}", "title")])
+def test_edition_is_made_safe(edition, name):
+    assert movie_path(VIOLET, ".mkv", edition=edition).stem == f"The Violet (1999) {{edition-{name}}}"
+
+
+@pytest.mark.parametrize("edition", ["x" * 33, "???", "{}"])
+def test_edition_that_plex_cannot_use_is_refused(edition):
+    with pytest.raises(BadEdition):
+        movie_path(VIOLET, ".mkv", edition=edition)
+
+
 def test_titles_in_words():
     assert (VIOLET.code, VIOLET.short, VIOLET.label) == ("movie-603", "The Violet (1999)", "The Violet (1999)")
     assert Movie(1, "Foo", None, "", None).short == "Foo"
@@ -194,6 +220,8 @@ def test_titles_in_words():
     (Pick((VIOLET,)), ("movie-603",), "movie-603"),
     (Pick((VIOLET,), part=2), ("movie-603-pt2",), "movie-603-pt2"),
     (Pick((VIOLET,), "Bloopers"), (), "movie-603: Bloopers"),
+    (Pick((VIOLET,), part=2, edition="Long Cut"), ("movie-603-{long cut}-pt2",), "movie-603-{long cut}-pt2"),
+    (Pick((VIOLET,), "Bloopers", edition="Long Cut"), (), "movie-603-{long cut}: Bloopers"),
     (Pick((ep(4, 1, "A"), ep(4, 2, "B"))), ("S04E01", "S04E02"), "S04E01+S04E02"),
     (Pick(typed="Bloopers"), (), "Bloopers"),
 ])

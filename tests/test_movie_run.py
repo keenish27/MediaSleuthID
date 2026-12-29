@@ -7,6 +7,7 @@ import pytest
 from helpers import talk
 from mediasleuth.matching import WAITING
 from mediasleuth.models import Episode, FileClues, MatchResult, Movie, Pick, Reference, ScreenLine
+from mediasleuth.movies import ANOTHER_EDITION
 from mediasleuth.opensubs import QuotaReached
 from mediasleuth.scan import scan_input
 from mediasleuth.tmdb import ServiceError
@@ -186,8 +187,8 @@ def test_two_files_of_one_movie_name_each_other(movies):
     for name in ("harbor 1.mkv", "harbor 2.mkv"):
         movies.film(name, screen=TITLE[HARBOR])
     movies.go()
-    assert {r.reason for r in movies.found().values()} == {"Same movie as harbor 1.mkv",
-                                                           "Same movie as harbor 2.mkv"}
+    assert {r.reason for r in movies.found().values()} == {f"Same movie as harbor 1.mkv. {ANOTHER_EDITION}",
+                                                           f"Same movie as harbor 2.mkv. {ANOTHER_EDITION}"}
 
 
 def test_second_run_reads_and_downloads_nothing_again(movies):
@@ -242,8 +243,8 @@ def test_running_one_of_two_copies_again_still_names_the_other(movies):
     first, _ = (movies.film(f"harbor {n}.mkv", screen=TITLE[HARBOR]) for n in (1, 2))
     movies.go()
     movies.go(only={first})
-    assert {r.reason for r in movies.found().values()} == {"Same movie as harbor 1.mkv",
-                                                           "Same movie as harbor 2.mkv"}
+    assert {r.reason for r in movies.found().values()} == {f"Same movie as harbor 1.mkv. {ANOTHER_EDITION}",
+                                                           f"Same movie as harbor 2.mkv. {ANOTHER_EDITION}"}
 
 
 def test_episode_chosen_before_the_folder_was_marked_is_dropped(movies):
@@ -271,3 +272,10 @@ def test_part_of_a_movie_is_never_matched_as_the_whole_or_by_its_length(movies):
     assert "part 1" in one.reason and "part 2" in two.reason
     assert one.duration_s == 95 * 60
     assert movies.source.fetched == [] and not any("speech" in step for step in movies.steps)
+
+
+def test_two_editions_of_a_movie_are_both_matched(movies):
+    movies.film("Films/harbor.mkv", screen=TITLE[HARBOR])
+    movies.film("Films/harbor {edition-Long Cut}.mkv", screen=TITLE[HARBOR])
+    movies.go()
+    assert [result.strong for result in movies.found().values()] == [True, True]

@@ -414,7 +414,7 @@ class Store:
         for row in [row for row in self.review_rows() if row.id in ids]:
             codes = [_code(row.result)]
             if row.pick:  # an extra or a part says nothing against the movie itself
-                codes = [] if row.pick.typed or row.pick.part else row.pick.codes
+                codes = [] if row.pick.typed or row.pick.part else [e.code for e in row.pick.episodes]
             rejected = dict.fromkeys((*row.rejected, *filter(None, codes)))
             self._write("UPDATE review SET rejected = ?, pick = NULL, ticked = NULL WHERE id = ?",
                         json.dumps(list(rejected)), row.id)
@@ -601,7 +601,8 @@ def _review_row(row: sqlite3.Row) -> ReviewRow:
     return ReviewRow(
         row["id"], VideoFile(Path(row["path"]), row["folder"], row["size"], row["mtime_ns"]),
         row["batch_id"], json.loads(row["grouping"]), _result(json.loads(row["result"])),
-        pick and Pick(tuple(_title(e) for e in pick["episodes"]), pick["typed"], pick.get("part")),
+        pick and Pick(tuple(_title(e) for e in pick["episodes"]), pick["typed"], pick.get("part"),
+                      pick.get("edition", "")),
         None if row["ticked"] is None else bool(row["ticked"]), tuple(json.loads(row["rejected"])))
 
 

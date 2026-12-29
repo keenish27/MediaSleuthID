@@ -422,6 +422,72 @@ def test_part_two_is_not_a_duplicate_of_part_one(review):
             in review.page())
 
 
+LONG_CUT = "The Violet (1999) {edition-Long Cut}"
+
+
+@pytest.mark.parametrize("flat", [True, False])
+def test_edition_in_the_files_name_is_kept_without_a_choice(review, flat):
+    straight(review, flat)
+    id = review.add(f"{LONG_CUT}.mkv", VIOLET, movie=True)
+    assert "The Violet (1999), Long Cut" in review.page()
+    approve(review, id)
+    assert review.in_finished() == [f"Movies/{LONG_CUT}.mkv" if flat else f"Movies/{LONG_CUT}/{LONG_CUT}.mkv"]
+    undo_all(review)
+    assert review.in_finished() == []
+
+
+def test_two_parts_of_an_edition_keep_their_label(review):
+    ids = [review.add(f"{LONG_CUT} - part {n}.mkv", VIOLET, "unsure", movie=True) for n in (1, 2)]
+    for part, id in enumerate(ids, 1):
+        page = review.page(f"/review?open={id}")
+        assert 'name="edition" maxlength="200" value="Long Cut"' in page and f'<option value="{part}" selected>' in page
+        pick(review, id, movie="603", part=str(part))
+    assert "The Violet (1999), Long Cut, part 2" in review.page()
+    approve(review, *ids)
+    assert review.in_finished() == [f"Movies/{LONG_CUT}/{LONG_CUT} - pt{n}.mkv" for n in (1, 2)]
+
+
+def test_edition_can_be_typed_changed_and_taken_away(review):
+    id = review.add("m.mkv", VIOLET, movie=True)
+    for typed, kept in ((" Long  Cut ", "Long Cut"), ("{edition-Longer Cut}", "Longer Cut"), ("", "")):
+        pick(review, id, movie="603", edition=typed)
+        assert review.store.review_rows()[0].pick == Pick((VIOLET,), edition=kept)
+    named = review.add(f"{LONG_CUT}.mkv", VIOLET, movie=True)
+    pick(review, named, movie="603", edition="")
+    assert "Long Cut</b>" not in review.page()
+
+
+def test_edition_that_is_too_long_is_refused_and_stays_in_the_box(review):
+    id = review.add("m.mkv", VIOLET, movie=True)
+    answer = pick(review, id, movie="603", edition="x" * 33)
+    assert answer.status_code == 400 and "This edition has 33 characters. Plex allows up to 32." in answer.html
+    box = answer.html.split('id="ask-edition"')[1]
+    assert "x" * 33 in box and 'aria-describedby="edition-hint edition-problem" aria-invalid="true"' in box
+    assert review.store.review_rows()[0].pick is None
+
+
+def test_too_long_an_edition_in_a_files_name_cannot_move(review):
+    id = review.add(f"The Violet (1999) {{edition-{'x' * 33}}}.mkv", VIOLET, movie=True)
+    assert "This edition has 33 characters. Plex allows up to 32." in review.check(tick=[id]).html
+
+
+def test_another_edition_is_not_a_duplicate(review):
+    usual, long = review.add("m.mkv", VIOLET, movie=True), review.add(f"{LONG_CUT}.mkv", VIOLET, movie=True)
+    assert "Also chosen for" not in review.page()
+    approve(review, usual)
+    assert "Possible duplicate" not in review.page() and "already have this one" not in review.page(f"/review?open={long}")
+    approve(review, long)
+    review.add(f"again/{LONG_CUT}.mkv", VIOLET, movie=True)
+    assert f"The Violet (1999), Long Cut, is already in Finished, as {LONG_CUT}.mkv" in review.page()
+
+
+def test_saying_no_to_a_movie_covers_its_editions(review):
+    id = review.add(f"{LONG_CUT}.mkv", VIOLET, movie=True)
+    pick(review, id, movie="unknown")
+    assert review.store.review_rows()[0].rejected == ("movie-603",)
+    assert "You said no to" in review.page()
+
+
 def test_parts_in_different_formats_give_a_warning(review):
     warning = "Plex needs every part in the same format."
     first, second = review.add("1.mkv", VIOLET, movie=True), review.add("2.mp4", VIOLET, movie=True)

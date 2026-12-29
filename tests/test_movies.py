@@ -6,7 +6,7 @@ import pytest
 
 from helpers import another, talk
 from mediasleuth.models import Credit, FileClues, MatchResult, Movie, Reference, ScreenLine
-from mediasleuth.movies import judge, next_download, settle_copies
+from mediasleuth.movies import ANOTHER_EDITION, judge, next_download, settle_copies
 
 NOT_CONFIRMED = "Not confirmed."
 
@@ -329,24 +329,31 @@ def matched(name, strong=True, found=HARBOR):
 
 
 def test_two_files_of_one_movie_name_each_other():
-    a, b, c = settle_copies([matched("a.mkv"), matched("b.mkv"), matched("c.mkv", found=OTHER)])
+    a, b, c = settle_copies([matched("a.mkv"), matched("b.mkv"), matched("c.mkv", found=OTHER)], {})
     assert [verdict(r) for r in (a, b, c)] == ["unsure", "unsure", "strong"]
-    assert (a.reason, b.reason) == ("Same movie as b.mkv", "Same movie as a.mkv") and a.episode == HARBOR
+    assert (a.reason, b.reason) == (f"Same movie as b.mkv. {ANOTHER_EDITION}", f"Same movie as a.mkv. {ANOTHER_EDITION}") and a.episode == HARBOR
 
 
 def test_strong_file_keeps_its_movie_from_a_likely_one():
-    a, b = settle_copies([matched("a.mkv", strong=False), matched("b.mkv")])
-    assert (verdict(a), a.reason, verdict(b)) == ("unsure", "Same movie as b.mkv", "strong")
+    a, b = settle_copies([matched("a.mkv", strong=False), matched("b.mkv")], {})
+    assert (verdict(a), a.reason, verdict(b)) == ("unsure", f"Same movie as b.mkv. {ANOTHER_EDITION}", "strong")
+
+
+def test_two_editions_of_one_movie_are_not_copies():
+    results = [matched("a.mkv"), matched("b.mkv"), matched("c.mkv")]
+    assert settle_copies(results[:2], {"/in/b.mkv": "Extended Edition"}) == results[:2]
+    a, b, c = settle_copies(results, {"/in/b.mkv": "Extended Edition", "/in/c.mkv": "extended edition"})
+    assert a.strong and (b.reason, c.reason) == (f"Same movie as c.mkv. {ANOTHER_EDITION}", f"Same movie as b.mkv. {ANOTHER_EDITION}")
 
 
 def test_unsure_guesses_are_left_alone():
     guess = replace(matched("a.mkv"), strong=False)
-    assert settle_copies([guess, matched("b.mkv")])[0] == guess
+    assert settle_copies([guess, matched("b.mkv")], {})[0] == guess
 
 
 def test_copies_in_two_folders_are_named_with_their_folder():
-    a, _ = settle_copies([matched("one/a.mkv"), matched("two/a.mkv")])
-    assert a.reason == "Same movie as two/a.mkv"
+    a, _ = settle_copies([matched("one/a.mkv"), matched("two/a.mkv")], {})
+    assert a.reason == f"Same movie as two/a.mkv. {ANOTHER_EDITION}"
 
 
 def test_title_with_one_word_on_each_line_is_read():

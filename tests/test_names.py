@@ -1,6 +1,6 @@
 import pytest
 
-from mediasleuth.names import guesses_from, movie_guesses, parse_folder_name, part_of
+from mediasleuth.names import edition_from, guesses_from, movie_guesses, parse_folder_name, part_of
 
 
 @pytest.mark.parametrize("name,expected", [
@@ -64,3 +64,36 @@ def test_a_single_letter_counts_only_when_nothing_else_is_known():
     ("ABCD1", None)])
 def test_part_is_read_from_a_name_but_not_from_a_title(name, part):
     assert part_of(name) == part
+
+
+@pytest.mark.parametrize(("name", "edition", "guesses"), [
+    ("Moth (1995) {edition-Extended Edition}", "Extended Edition", [("Moth", "1995")]),
+    ("Moth {Edition-The long one} (1995)", "The long one", [("Moth", "1995")]),
+    ("Moth (1995) {edition-Extended Edition} - part 2", "Extended Edition", [("Moth", "1995")]),
+    ("Moth (1995) Extended Edition - pt1", "Extended Edition", [("Moth", "1995")]),
+    ("Moth (1995) [Unrated]", "Unrated", [("Moth", "1995")]),
+    ("Moth (1995) Final Cut", "Final Cut", [("Moth", "1995")]),
+    ("Moth.1995.1080p.Extended.x264", "Extended", [("Moth", "1995")]),
+    ("Moth Extended Edition", "Extended Edition", [("Moth", None), ("Moth Extended Edition", None)]),
+    ("MOTH_DIRECTORS_CUT_t00", "Director's Cut", [("MOTH", None), ("MOTH DIRECTORS CUT", None)]),
+    ("Moth - Director’s Cut (1995)", "Director's Cut", [("Moth", "1995"), ("Moth - Director’s Cut", "1995")]),
+    ("Moth 25th Anniversary Edition 1080p", "25th Anniversary Edition",
+     [("Moth", None), ("Moth 25th Anniversary Edition", None)]),
+    ("Extended Edition", "Extended Edition", []),
+])
+def test_edition_is_read_and_left_out_of_the_title(name, edition, guesses):
+    assert edition_from([name]) == edition
+    assert [(g.title, g.year) for g in movie_guesses(name)] == guesses
+
+
+@pytest.mark.parametrize("name", [
+    "The Final Cut (2004)", "The Final Cut", "Uncut (1997)", "Uncut Harbor (2019)", "Director's Cut (2016)",
+    "The Special Edition", "Moth (1995) Extended Scenes", "Moth (1995) - Theatrical Trailer", "Moth (1995)",
+    "Moth 2049", "Moth (1995) {edition-}", "title_t00"])
+def test_other_words_are_not_an_edition(name):
+    assert edition_from([name]) == ""
+
+
+def test_a_files_own_edition_comes_before_its_folders():
+    assert edition_from(["Moth Unrated Cut", "Moth (1995) Extended Edition"]) == "Unrated Cut"
+    assert edition_from(["title_t00", "Moth (1995) Extended Edition"]) == "Extended Edition"

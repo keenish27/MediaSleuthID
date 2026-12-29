@@ -2,12 +2,12 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from pathlib import Path, PurePath
+from pathlib import Path
 
 from .matching import MAX_TRIES_PER_FILE, WAITING, StopDownloads, verdict
 from .models import FileClues, MatchResult, Movie, Reference, VideoFile
 from .movies import by_length, judge, next_download, settle_copies, worth_hearing
-from .names import guesses_from, part_of
+from .names import edition_from, guesses_from, part_of
 from .reading import add_reading, file_name
 from .store import Store
 from .tmdb import ServiceError, Tmdb
@@ -64,7 +64,7 @@ def match_movies(files: Sequence[VideoFile], clues: dict[str, FileClues], tmdb: 
                             and clues[file.key].problem else problem)
         found.append(Matched(file, final, tuple(
             movie.short for movie in by_length(clues[file.key], candidates) if movie.code not in references), failed))
-    settled = settle_copies([one.result for one in found])
+    settled = settle_copies([one.result for one in found], {file.key: edition_from(file.names) for file in files})
     progress(len(files), len(files), "Comparing movies")
     for one, result in zip(found, settled):
         for clue in result.clues:
@@ -76,12 +76,11 @@ def match_movies(files: Sequence[VideoFile], clues: dict[str, FileClues], tmdb: 
 
 def _candidates(file: VideoFile, tmdb: Tmdb) -> tuple[list[Movie], str, bool]:
     """The movies it could be, why there are none, and whether that is because TMDB failed."""
-    names = [file.path.stem, *([PurePath(file.folder).name] if file.folder else [])]
-    guesses = guesses_from(names)
+    guesses = guesses_from(file.names)
     if not guesses:
         return [], NO_HINT, False
     try:
-        candidates = tmdb.candidates(names)
+        candidates = tmdb.candidates(file.names)
     except ServiceError as error:
         return [], str(error), True
     return candidates, "" if candidates else (

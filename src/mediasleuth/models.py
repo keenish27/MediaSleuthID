@@ -80,6 +80,7 @@ class Pick:
     episodes: tuple[Title, ...] = ()
     typed: str = ""
     part: int | None = None  # for one part of a movie, from 1
+    edition: str = ""  # of a movie, such as Extended Edition
 
     @property
     def codes(self) -> tuple[str, ...]:
@@ -87,13 +88,17 @@ class Pick:
         if self.typed:
             return ()
         part = f"-pt{self.part}" if self.part else ""
-        return tuple(e.code + part for e in self.episodes)
+        return tuple(e.code + self._edition_code + part for e in self.episodes)
+
+    @property
+    def _edition_code(self) -> str:
+        return f"-{{{self.edition.casefold()}}}" if self.edition else ""
 
     @property
     def seen(self) -> str:
         """Identifies the choice on a page, so that a newer one is noticed."""
         if self.typed and self.episodes:
-            return f"{self.episodes[0].code}: {self.typed}"
+            return f"{self.episodes[0].code}{self._edition_code}: {self.typed}"
         return "+".join(self.codes) or self.typed
 
 
@@ -107,6 +112,11 @@ class VideoFile:
     @property
     def key(self) -> str:
         return str(self.path)
+
+    @property
+    def names(self) -> list[str]:
+        """Its own name and its folder's, which can say what it is."""
+        return [self.path.stem, *([Path(self.folder).name] if self.folder else [])]
 
 
 @dataclass(frozen=True)

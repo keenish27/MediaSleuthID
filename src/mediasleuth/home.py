@@ -445,7 +445,7 @@ def _job(group: Group, title: str, folders: tuple[Folder, ...], reviewed: Mappin
     kinds = [item.kind for item, _ in items]
     counts = {kind: kinds.count(kind) for kind in ("Strong", "Likely", "Unsure", CHOICE, NEEDS_SUBTITLES) if kind in kinds}
     no_hint = movie and any(not (file.key in reviewed and reviewed[file.key][0].row.pick)
-                            and not guesses_from(_names(file)) for file in group.files)
+                            and not guesses_from(file.names) for file in group.files)
     job = Job(title, "movie" if movie else "show" if group.ready else "ask", folders, counts=counts, no_hint=no_hint,
               reviewed=len(items), new=new)
     look, waiting = (), counts.get(NEEDS_SUBTITLES, 0)
@@ -502,17 +502,13 @@ def _job(group: Group, title: str, folders: tuple[Folder, ...], reviewed: Mappin
     return replace(job, stage="Can’t match yet.", say=group.problem, actions=(Action("Try again", "/"),))
 
 
-def _names(file: VideoFile) -> list[str]:
-    return [file.path.stem, *([PurePath(file.folder).name] if file.folder else [])]
-
-
 def _movies(group: Group, reviewed: Mapping[str, tuple[Item, int]]) -> list[tuple[str, list[VideoFile]]]:
     """The files of each movie, going by their names, or by the user's choice if a name says nothing.
 
     Discs and extras stay with the movie of their folder."""
     found: dict[tuple[str, str], tuple[str, list[VideoFile]]] = {}
     for file in group.files:
-        guess = next(iter(guesses_from(_names(file))), None)
+        guess = next(iter(guesses_from(file.names)), None)
         pick = reviewed[file.key][0].row.pick if file.key in reviewed else None
         title = _CD.sub("", guess.title).strip() + (f" ({guess.year})" if guess.year else "") if guess else (
             pick.episodes[0].label if pick and pick.episodes else PurePath(file.folder).name or file.path.name)

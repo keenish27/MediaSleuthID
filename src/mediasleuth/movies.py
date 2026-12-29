@@ -23,6 +23,7 @@ References = Mapping[str, Sequence[Reference]]  # by Movie.code
 NO_CLUE = "Nothing in the video says which movie this is. This guess comes from its name and length."
 NO_LENGTH_FITS = ("None of the movies found has about this length. "
                   "It may be an extra, or one part of a movie.")
+ANOTHER_EDITION = "If this file is another edition, press Edit match and type the edition."
 _MUCH_SHORTER = "Much shorter than this movie. It may be an extra, or one part of it."
 _MUCH_LONGER = "Much longer than this movie. It may hold two."
 _MOST_LINES = 8  # of a title
@@ -69,17 +70,21 @@ def worth_hearing(clues: FileClues, candidates: Sequence[Movie]) -> bool:
     return any(long_enough or movie.runtime_min for movie in by_length(clues, candidates))
 
 
-def settle_copies(results: Sequence[MatchResult]) -> list[MatchResult]:
-    """Two files can't both be the same movie. A strong match beats a likely one; equals beat no one."""
+def settle_copies(results: Sequence[MatchResult], editions: Mapping[str, str]) -> list[MatchResult]:
+    """Two files can't both be the same edition of a movie. `editions` has each file's, by its key.
+
+    A strong match beats a likely one; equals beat no one.
+    """
     settled = []
     for result in results:
         rivals = [other for other in results if other is not result and result.episode
                   and other.episode and other.episode.code == result.episode.code
+                  and editions.get(other.file_key, "").casefold() == editions.get(result.file_key, "").casefold()
                   and (other.strong or other.likely and not result.strong)]
         if (result.strong or result.likely) and rivals:
             other = min(rivals, key=lambda rival: (not rival.strong, rival.file_key))
             result = replace(result, strong=False, likely=False,
-                             reason=f"Same movie as {other_name(other.file_key, result.file_key)}")
+                             reason=f"Same movie as {other_name(other.file_key, result.file_key)}. {ANOTHER_EDITION}")
         settled.append(result)
     return settled
 

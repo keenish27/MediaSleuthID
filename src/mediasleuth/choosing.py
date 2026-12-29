@@ -12,8 +12,8 @@ from .media import read_duration
 from .lengths import Lengths
 from .models import Movie, Pick, ReviewRow, VideoFile
 from .movies import _MUCH_SHORTER
-from .names import guesses_from, movie_guesses, part_of
-from .naming import MOST_PARTS, CannotName, movie_path
+from .names import edition_from, guesses_from, movie_guesses, part_of
+from .naming import LONGEST_EDITION, MOST_PARTS, BadEdition, CannotName, movie_path
 from .pictures import FRAMES, Pictures
 from .review import Item, Planned, clue_lines, describe, dialogue_lines, pick_of, reason_of, screen_lines
 from .store import Store
@@ -53,7 +53,9 @@ def question_of(error: Exception, movie: bool) -> str:
     """Which question of the page a problem is about, or empty."""
     if not isinstance(error, CannotName):
         return ""
-    return "episode" if not movie else "movie" if isinstance(error, Unanswered) else "is"
+    if not movie:
+        return "episode"
+    return "movie" if isinstance(error, Unanswered) else "edition" if isinstance(error, BadEdition) else "is"
 
 
 def find_row(rows: Sequence[ReviewRow], id: int) -> ReviewRow:
@@ -157,8 +159,8 @@ def open_movie(store: Store, tmdb: Tmdb, item: Item, approved: Callable[[int], d
                q: str = "") -> dict:
     """What _choose_movie.html shows. Without `q`, it searches for what the file's name says."""
     row, pick, problem = item.row, item.row.pick, ""
-    names = [row.file.path.stem, *([Path(row.file.folder).name] if row.file.folder else [])]
-    guess = next(iter(guesses_from(names)), None)
+    guess = next(iter(guesses_from(row.file.names)), None)
+    edition = pick.edition if pick else edition_from(row.file.names)
     known = [*(pick.episodes if pick else ()), *item.guesses]
     chosen = next(iter(_answer(item)), None)
     movies = {movie.tmdb_id: {"id": movie.tmdb_id, "label": movie.label, "overview": movie.overview}
@@ -175,8 +177,8 @@ def open_movie(store: Store, tmdb: Tmdb, item: Item, approved: Callable[[int], d
     except ServiceError as error:
         problem = str(error)
     for id, movie in movies.items():  # a show can have the same number
-        code = f"movie-{id}"
-        movie["finished"] = any(done == code or done.startswith(f"{code}-") for done in approved(id))
+        [code] = Pick((Movie(id, "", None, "", None),), edition=edition).codes
+        movie["finished"] = any(done == code or done.startswith(f"{code}-pt") for done in approved(id))
     short = row.result.reason == _MUCH_SHORTER and not pick
     clues, part = store.get_clues(row.file), pick.part if pick else part_of(row.file.path.stem)
     return {"id": row.id, "file": row.file.path.name, "problem": problem, "movies": list(movies.values()),
@@ -185,7 +187,7 @@ def open_movie(store: Store, tmdb: Tmdb, item: Item, approved: Callable[[int], d
             "lasts": length_text(row.result.duration_s),
             "movie_lasts": length_text((getattr(known[0], "runtime_min", None) or 0) * 60) if known else "", "suggested": _suggested(item),
             "clues": clue_lines(row.result, bool(clues and clues.text), row.group["missing_references"]),
-            "typed": pick.typed if pick else "", "part": part,
+            "typed": pick.typed if pick else "", "part": part, "edition": edition, "longest_edition": LONGEST_EDITION,
             "what": "extra" if pick and pick.typed else "part" if part else
                     "" if short else "whole",
             "parts": range(1, MOST_PARTS + 1), "q": q or (guess.title if guess else ""),
@@ -198,8 +200,14 @@ def answers(form: FormData) -> dict:
     """What a refused form for a movie had filled in, over what open_movie says."""
     movie, part = str(form.get("movie", "")), str(form.get("part", ""))
     return {"chosen": int(movie) if movie.isascii() and movie.isdigit() else None, "what": str(form.get("is", "")),
-            "typed": str(form.get("typed", "")).strip()} | (
+            "typed": str(form.get("typed", "")).strip(), "edition": _sent_edition(form)} | (
                 {"part": int(part)} if part.isascii() and part.isdigit() else {})
+
+
+def _sent_edition(form: FormData) -> str:
+    """What was typed, or the name inside Plex's label if that was pasted."""
+    typed = " ".join(str(form.get("edition", "")).split())
+    return edition_from([typed]) if typed.lower().startswith("{edition-") else typed
 
 
 def new_search(row: ReviewRow, form: FormData) -> str:
@@ -225,8 +233,9 @@ def choose_movie(store: Store, tmdb: Tmdb, row: ReviewRow, form: FormData) -> No
         raise CannotName("Type a name for the extra.")
     known = [*(row.pick.episodes if row.pick else ()), row.result.episode, row.result.runner_up]
     movie = next((movie for movie in known if movie and movie.tmdb_id == int(sent)), None)
-    chosen = Pick((movie or tmdb.movie(int(sent)),), typed, int(part) if part else None)
-    movie_path(chosen.episodes[0], row.file.path.suffix, typed, chosen.part)
+    chosen = Pick((movie or tmdb.movie(int(sent)),), typed, int(part) if part else None,
+                  _sent_edition(form))
+    movie_path(chosen.episodes[0], row.file.path.suffix, typed, chosen.part, edition=chosen.edition)
     store.set_pick(row.id, chosen)
     store.add_history("chosen", row.file.path.name, f"You chose {describe(chosen)}")
 
