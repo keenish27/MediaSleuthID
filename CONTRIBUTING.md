@@ -12,6 +12,7 @@
 | Umbrel store page (a copy that Umbrel reads) | the repository `keenish27/mediasleuthid-umbrel` |
 | Published container | `ghcr.io/keenish27/mediasleuthid` |
 | Pictures for the README and the Docker directions | `docs/looks/` and `docs/pictures/` |
+| Pictures for the Umbrel store page, 1440 x 900 | `umbrel/mediasleuth-id/` |
 
 Change store files in `umbrel/` first, then copy them to the store's repository. Never change only the copy.
 
@@ -43,7 +44,7 @@ An image is looked through before anyone can download it, so a release takes two
    `python packaging/new_parts.py ghcr.io/keenish27/mediasleuthid OLD-amd64 NEW-amd64` says how much the update downloads.
 6. Put the new version and its digest in `umbrel/mediasleuth-id/docker-compose.yml`, and the version in
    `umbrel-app.yml`. Commit with `[skip ci]`.
-7. Copy the README, `docker-compose.yml` and `umbrel-app.yml` to the store's repository and push. Only then do Umbrel
+7. Copy the README, `docker-compose.yml`, `umbrel-app.yml` and the pictures to the store's repository and push. Only then do Umbrel
    owners see the update.
 
 `[skip ci]` in a message skips the build, for changes to text only.

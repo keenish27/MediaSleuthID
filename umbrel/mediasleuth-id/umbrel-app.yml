@@ -24,7 +24,7 @@ environment:
       commas.
 category: media
 name: MediaSleuthID
-version: "0.1.10"
+version: "0.1.11"
 icon: https://raw.githubusercontent.com/keenish27/mediasleuthid-umbrel/main/mediasleuth-id/icon.png
 tagline: Gives ripped video files their proper names
 description: >-
@@ -56,7 +56,11 @@ support: https://github.com/keenish27/mediasleuthid-umbrel/issues
 port: 8484
 # The app sends plain http on to https, so that the password and the keys are never sent readable.
 requiresHttps: true
-gallery: []
+gallery:
+  - https://raw.githubusercontent.com/keenish27/mediasleuthid-umbrel/main/mediasleuth-id/1.jpg
+  - https://raw.githubusercontent.com/keenish27/mediasleuthid-umbrel/main/mediasleuth-id/2.jpg
+  - https://raw.githubusercontent.com/keenish27/mediasleuthid-umbrel/main/mediasleuth-id/3.jpg
+  - https://raw.githubusercontent.com/keenish27/mediasleuthid-umbrel/main/mediasleuth-id/4.jpg
 path: ""
 defaultUsername: ""
 defaultPassword: ""

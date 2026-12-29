@@ -41,8 +41,7 @@ It names files you already have. It doesn't copy discs or remove copy protection
 - **On an Umbrel home server:** install it from the
   [community app store](https://github.com/keenish27/mediasleuthid-umbrel), which has the directions.
 - **On your own computer:** follow Set up below.
-- **With Docker on another Linux computer:** from version 0.1.11 on, which isn't out yet. Then follow
-  [docker/README.md](docker/README.md).
+- **With Docker on another Linux computer:** follow [docker/README.md](docker/README.md).
 
 ## Set up
 
