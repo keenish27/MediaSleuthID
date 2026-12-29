@@ -7,6 +7,7 @@ from difflib import SequenceMatcher
 from itertools import groupby
 
 from .models import Clue, Episode, ScreenLine
+from .nicknames import SAME_NAME, same_first_name
 
 TITLE_SIMILARITY = 0.90
 NAME_SIMILARITY = 0.88
@@ -69,8 +70,16 @@ def title_in_name(name: str, episode: Episode, episodes: list[Episode], show: st
 def _same_person(a: str, b: str) -> bool:
     if _similar(_plain(a), _plain(b)) >= NAME_SIMILARITY:
         return True
-    first, second = a.lower().split(), b.lower().split()  # with or without a middle name
-    return len(first) > 1 and len(second) > 1 and (first[0], first[-1]) == (second[0], second[-1])
+    first, second = ([_plain(word) or word.lower() for word in name.split()] for name in (a, b))
+    if len(first) > 1 and len(second) > 1:  # with or without a middle name
+        return first[-1] == second[-1] and same_first_name(first[0], second[0])
+    return _plain(a) in _with_nicknames(second) or _plain(b) in _with_nicknames(first)  # read without its spaces
+
+
+def _with_nicknames(name: Sequence[str]) -> set[str]:
+    if len(name) < 2:
+        return set()
+    return {other + rest for other in SAME_NAME.get(name[0], ()) for rest in ("".join(name[1:]), name[-1])}
 
 
 def _names_in(text: str, known: Iterable[str]) -> set[str]:
@@ -114,7 +123,8 @@ def _read_credits(lines: Sequence[ScreenLine], episodes: list[Episode]) -> dict[
                 for role in label:
                     names = _names_in(piece, known[role])
                     if blended:  # one credit fading into the next: whose is it?
-                        names -= known["writer"] & known["director"]
+                        names = {name for name in names if not all(
+                            any(_same_person(name, other) for other in people) for people in known.values())}
                     read[role] |= names
     return read
 

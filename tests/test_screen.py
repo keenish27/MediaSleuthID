@@ -1,7 +1,7 @@
 import pytest
 
 from mediasleuth.models import Credit, Episode, ScreenLine
-from mediasleuth.screen import credits_begun, credits_clue, credits_fit, title_clue
+from mediasleuth.screen import _same_person, credits_begun, credits_clue, credits_fit, title_clue
 
 SHOW = "Atlantic Lighthouses"
 TITLES = {1: "Flight of the Pelican", 9: "Stormed", 12: "Piñatitis", 13: "It Runs Deeper",
@@ -155,3 +155,39 @@ def test_only_one_role_read_is_not_usable():
 def test_credits_that_fit_nothing():
     seen = frames("written by | GENE THORNTON | BILL LUND", "directed by | JERRY HOBSON")
     assert credits_fit(seen, ONE) == frozenset()
+
+
+@pytest.mark.parametrize("text", [
+    "written by | JIM VALENCE | directed by | BILL LUND", "writtenby | JIMVALENCE | directedby | BILLLUND",
+    "written by | JIMMY VALENCE | directed by | WILL LUND", "written by JAMES R. VALENCE | directed by WILLIAM LUND"])
+@pytest.mark.parametrize("names", [("James Valence", "William Lund"), ("Jim Valence", "Bill Lund"),
+                                   ("James Robert Valence", "William Lund")])
+def test_a_nickname_and_the_full_name_are_one_person(text, names):
+    writer, director = names
+    show = [episode(1, 1, director, writer), episode(1, 2, director, "Carl Valence"), episode(1, 3, "Dora Lund", writer)]
+    assert credits_fit(frames(text), show) == {"S01E01"}
+
+
+@pytest.mark.parametrize(("a", "b"), [
+    ("Jim Vale", "Tim Vale"), ("Jim Valence", "James Rossi"), ("Bill", "William"),
+    ("Hank Valence", "Harry Valence"), ("Jim", "James Valence"), ("", "James Valence")])
+def test_other_people_are_not_taken_for_a_nickname(a, b):
+    assert not _same_person(a, b) and not _same_person(b, a)
+
+
+def test_two_people_whose_names_could_be_one_leave_it_open():
+    show = [episode(1, 1, "Bill Lund", "Jim Valence"), episode(1, 2, "Bill Lund", "James Valence")]
+    seen = frames("written by | JIM VALENCE", "directed by | BILL LUND")
+    assert credits_fit(seen, show) == {"S01E01", "S01E02"} and credits_clue(seen, show, show) is None
+
+
+def test_nickname_of_a_person_with_both_roles_is_ignored_when_frames_blend():
+    both = [episode(1, 1, "Charles Marlin", "Jim Valence"), episode(1, 2, "Joe Rossi", "Chuck Marlin"),
+            episode(1, 3, "Joe Rossi", "Jim Valence")]
+    seen = frames("written by | directed by | JIM VALENCE | CHUCK MARLIN", "directed by | CHUCK MARLIN",
+                  "written by | JIM VALENCE")
+    assert credits_fit(seen, both) == {"S01E01"}
+
+
+def test_names_in_other_letters_are_compared_as_they_are():
+    assert _same_person("Анна Лунд", "АННА ЛУНД") and not _same_person("Анна Лунд", "Пётр Росс")

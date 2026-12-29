@@ -134,6 +134,8 @@ After your login, the first start asks for a look, your folders and your keys. Y
 4. Look through the new names, then press the Rename and move button.
 5. History shows what was moved and renamed, with Undo. If something can't be undone, it says why.
 
+Credits are compared person by person, so a writer shown as Jim still counts when TMDB lists James.
+
 Files are named for Plex, as in
 `TV Shows/Atlantic Lighthouses/Season 01/Atlantic Lighthouses - S01E01 - Pilot.mkv`. The year
 is added to the show's name only when TMDB lists another show with the same name.
