@@ -304,7 +304,7 @@ def test_browse_refuses_outside_allowed_folders(site):
 
 def test_browse_unreachable_folder_is_plain(site):
     response = site.get("/browse", params={"path": str(site.data / "gone")})
-    assert response.status_code == 404 and "Can't open" in response.text.replace("&#39;", "'")
+    assert response.status_code == 404 and "Can’t open" in response.text
 
 
 # --- home and groups

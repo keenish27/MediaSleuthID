@@ -7,6 +7,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
@@ -87,7 +88,8 @@ def _sizes(sets: Sequence[FixSet]) -> str:
 
 def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                   make_tmdb: Callable[[], Tmdb], runner: Runner, fixes: Renamer,
-                  missing_keys: Callable[[], list[str]], pictures: Pictures) -> None:
+                  missing_keys: Callable[[], list[str]], pictures: Pictures,
+                  may_open: Callable[[Path], bool]) -> None:
 
     def root() -> Path | None:
         folder = store.get_setting("names_dir")
@@ -116,7 +118,10 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         done = [one for one in sets if one.approval == latest and one.status == "done"]
         refused = [one for one in sets if one.approval == latest and one.status == "back" and one.reason]
         batch = store.batch(store.latest_batch_id() or 0)
-        values = {"folder": root(), "error": error, "reopened": reopened, "busy": busy and not fixes.running, "fixes": fixes,
+        folder = root()
+        beside = f"&path={quote(str(folder.parent))}" if folder and may_open(folder.parent) else ""
+        values = {"folder": folder, "others": f"/browse?use=names{beside}", "error": error, "reopened": reopened,
+                  "busy": busy and not fixes.running, "fixes": fixes,
                   "unfinished": unfinished, "waiting": by_status["waiting"],
                   "interrupted": by_status["working"], "half": by_status["half"], "refused": refused,
                   "done": done, "temp": TEMP, "sizes": _sizes, "batch": batch, "place": _place,

@@ -39,7 +39,7 @@
 {% macro minor(id, title, changes, note, third) %}{% if changes %}<section class="sheet" aria-labelledby="{{ id }}"><h2 id="{{ id }}">{{ title }} ({{ changes|length }})</h2><p>{{ note }}</p><table class="t2 cols fixt">{{ heads(third, id) }}<tbody>{% for change in changes %}{{ row(change) }}{% endfor %}</tbody></table></section>{% endif %}{% endmacro %}
 
 {% macro about() %}<p class="lead path2">{{ kit.path(folder) }}</p>{% endmacro %}
-{% macro which() %}<p class="ft2 which">{% if reading %}<span>{% if group.ready %}{{ group.title }}, {{ count(reading.show.videos|length, "file") }}{% else %}{{ group.problem|said }}{% endif %} <a href="/fix/show">{{ "Wrong show or season?" if group.ready else "Choose the show and seasons" }}</a></span>{% endif %}<a href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a></p>{% endmacro %}
+{% macro which() %}<p class="ft2 which">{% if reading %}<span>{% if group.ready %}{{ group.title }}, {{ count(reading.show.videos|length, "file") }}{% else %}{{ group.problem|said }}{% endif %} <a href="/fix/show">{{ "Wrong show or season?" if group.ready else "Choose the show and seasons" }}</a></span>{% endif %}<a href="{{ others }}">Choose another show’s folder</a></p>{% endmacro %}
 {% macro notes() %}{% if reopened and reading.found or missing_keys or reading.show.unreadable or limit or leftovers or (batch and batch.status == "running") or (n and reading.found) %}<div class="notes"><div class="w">
 {% if reopened and reading.found %}{% call msg("note") %}<p>Check your selection, then press Next again.</p>{% endcall %}{% endif %}
 {% if batch and batch.status == "running" %}{% call msg("note") %}<p><strong>The app is still matching.</strong> <a href="/batch/{{ batch.id }}?watching=1&amp;names=1">See progress</a></p>{% endcall %}{% endif %}
@@ -73,15 +73,15 @@
 {{ alerts() }}<div class="w ph2"><div class="sheet"><h2>Some episodes go by the wrong name</h2><p>The app looks inside each file, finds the ones with another episode’s name, and shows you the right names.</p></div></div>
 {% elif away %}
 {% call top(title(), "", "top-fix") %}{{ about() }}{% endcall %}
-{% call act(away|said, "Check that its drive is connected. If you’ve changed the drive, choose the folder again. Your matches are saved." if "reach" in away else "") %}<a class="btn second" href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a><a class="btn main" href="/fix">Try again</a>{% endcall %}
+{% call act(away|said, "If the folder has another place now, choose it again." if "reach" in away else "") %}<a class="btn second" href="{{ others }}">Choose another show’s folder</a><a class="btn main" href="/fix">Try again</a>{% endcall %}
 {{ alerts() }}
 {% elif fine %}
 {% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">{% if probable %}There’s nothing you need to fix.{% else %}Everyone is who they say they are.{% endif %}</p>{% endcall %}
-{% call act(count(right|length, "name is", "names are") ~ " right, and " ~ probable|length ~ " probably right." if right and probable else ("The name is" if probable|length == 1 else "All " ~ probable|length ~ " names are") ~ " probably right." if probable else ("The name matches" if right|length == 1 else "All " ~ right|length ~ " names match") ~ " what the app found.") %}<a class="btn main" href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a>{% endcall %}
+{% call act(count(right|length, "name is", "names are") ~ " right, and " ~ probable|length ~ " probably right." if right and probable else ("The name is" if probable|length == 1 else "All " ~ probable|length ~ " names are") ~ " probably right." if probable else ("The name matches" if right|length == 1 else "All " ~ right|length ~ " names match") ~ " what the app found.") %}<a class="btn main" href="{{ others }}">Choose another show’s folder</a>{% endcall %}
 {{ alerts() }}{{ notes() }}<form method="post" action="/fix/check"><div class="w ph2">{{ which() }}{{ likely_right() }}{{ rest() }}</div></form>
 {% elif not reading.found %}
 {% call top(title(), kit.steps(1, "Rename"), "top-fix") %}{{ about() }}{% endcall %}
-{% if n %}{% call act("The app hasn’t looked at " ~ count(n, "file") ~ " yet", "Matching changes nothing in this folder.") %}{{ post("/fix/match", "Match " ~ count(n, "file"), "main") }}{% endcall %}{% else %}{% call act("There are no files to check in this folder") %}<a class="btn main" href="/browse?use=names&amp;path={{ folder.parent|string|urlencode }}">Choose another show’s folder</a>{% endcall %}{% endif %}
+{% if n %}{% call act("The app hasn’t looked at " ~ count(n, "file") ~ " yet", "Matching changes nothing in this folder.") %}{{ post("/fix/match", "Match " ~ count(n, "file"), "main") }}{% endcall %}{% else %}{% call act("There are no files to check in this folder") %}<a class="btn main" href="{{ others }}">Choose another show’s folder</a>{% endcall %}{% endif %}
 {{ alerts() }}{{ notes() }}<div class="w ph2">{{ which() }}{% if n %}<div class="sheet"><p>The app looks inside each file. It doesn’t use the names as a clue, because they may be wrong.</p></div>{% endif %}{% if reading.left_alone %}<div class="sheet">{{ alone_list() }}</div>{% endif %}</div>
 {% else %}
 {% call top(title(), kit.steps(2, "Rename"), "top-fix") %}{{ about() }}{% endcall %}

@@ -625,18 +625,21 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         return browse_page(request, path, use, back=back)
 
     def browse_page(request: Request, path: str, use: str, error: str = "", status: int = 200, back: str = ""):
-        if not path:
+        def all_places(problem: str = "", status: int = 200):
             suggested = {"input": default_input, "finished": default_finished}.get(use)
-            return page(request, "browse.html", here=None, places=places(suggested), suggested=suggested, use=use,
-                        back=back)
+            return page(request, "browse.html", status, here=None, places=places(suggested), suggested=suggested,
+                        use=use, back=back, error=problem)
+
+        if not path:
+            return all_places()
         here = allowed_folder(path)
         try:
             inside = sorted((p for p in here.iterdir() if not p.name.startswith(".")), key=lambda p: p.name.lower())
             folders = [p for p in inside if p.is_dir()]
         except OSError:
             if here not in (default_input, default_finished) or here.exists():
-                raise HTTPException(404, f"Can't open the folder {here}. Check that its drive is connected. "
-                                         "Then try again.") from None
+                return all_places(f"Can't open the folder {here}. Check that its drive is connected, or choose another "
+                                  "place.", 404)
             inside = folders = []  # the app makes it when it is used
         above = library_above(here) if use == "finished" else None
         crumbs = [folder for folder in (*reversed(here.parents), here) if may_open(folder)]
@@ -806,7 +809,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         runner.set_timer, make_tmdb, make_source)
     review_sections = add_review_pages(app, page, store, data_dir, make_tmdb, runner, moves, pictures,
                                         speech_notice)
-    add_fix_pages(app, page, store, data_dir, make_tmdb, runner, fixes, missing_keys, pictures)
+    add_fix_pages(app, page, store, data_dir, make_tmdb, runner, fixes, missing_keys, pictures, may_open)
     add_history_pages(app, page, store, moves, fixes, pictures, lengths)
     return app
 

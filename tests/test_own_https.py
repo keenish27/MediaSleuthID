@@ -1,13 +1,17 @@
 """The app as a package without a gateway: its own https, and a first login that isn't left open."""
 
+import html
 import http.client
 import os
+import re
+import shutil
 import socket
 import ssl
 import subprocess
 import sys
 import time
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -115,6 +119,33 @@ def test_with_a_library_beside_it_the_whole_videos_folder_can_be_input(docker):
     assert sent.status_code == 303 and docker.app.state.store.get_setting("input_dir") == str(docker.videos)
     sent = inside.post("/setup/folders", data={"input": str(docker.videos), "finished": str(docker.videos / "Done")})
     assert sent.status_code in (404, 409)
+
+
+def link_to_another_show(page):
+    return html.unescape(re.search(r'href="(/browse[^"]*)"[^>]*>Choose another show’s folder', page.text)[1])
+
+
+def test_a_library_that_got_another_place_can_be_chosen_again(docker):
+    """The place it had is gone, so the folder to choose from can't be opened either."""
+    inside = signed_in(docker.app, docker.device())
+    old = docker.videos / "plex/TV Shows/Night Show"
+    old.mkdir(parents=True), (old / "a.mkv").write_bytes(b"video")
+    assert inside.post("/settings", data={"section": "names", "folder": str(old)}).status_code == 303
+    shutil.rmtree(docker.videos / "plex")
+    fix = inside.get("/fix")
+    assert words(fix).count("Connect its drive") + words(fix).count("Check that its drive") == 1
+    listed = inside.get(link_to_another_show(fix))
+    assert listed.status_code == 404 and "Can't open the folder Films/plex/TV Shows" in words(listed)
+    assert "Choose a folder" in words(listed) and f'path={quote(str(docker.plex))}"' in listed.text.replace("%2F", "/")
+
+
+def test_a_show_that_is_attached_by_itself_leads_to_all_places(docker):
+    inside = signed_in(docker.app, docker.device())
+    show = docker.root / "library/Night Show"
+    show.mkdir(), (show / "a.mkv").write_bytes(b"video")
+    assert inside.post("/settings", data={"section": "names", "folder": str(show)}).status_code == 303
+    listed = inside.get(link_to_another_show(inside.get("/fix")))
+    assert listed.status_code == 200 and "Night Show" in words(listed)
 
 
 def test_a_forgotten_password_has_dockers_command(docker):
