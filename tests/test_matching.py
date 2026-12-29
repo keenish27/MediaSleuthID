@@ -1,7 +1,7 @@
 import pytest
 
 from helpers import another, half, rewrap, summary, talk, talk_words, to_srt
-from mediasleuth.matching import (StopDownloads, dialogue_score, disagreement, last_cue_seconds, length_clue,
+from mediasleuth.matching import (CREDITS_NARROW, StopDownloads, dialogue_score, disagreement, last_cue_seconds, length_clue,
                                   match_with_downloads, solve, summary_scores, words)
 from mediasleuth.models import Credit, Episode, FileClues, Reference, ScreenLine
 
@@ -848,3 +848,8 @@ def test_disagreement_names_each_kind_of_clue_once():
     said = [("title card", "S01E01"), ("dialogue", "S01E04"), ("dialogue", "S01E01"), ("dialogue", "S01E04")]
     assert disagreement(said) == "The clues disagree. Title card: S01E01. Dialogue: S01E04 and S01E01."
     assert disagreement([("credits", "others")]) == "The clues disagree. Credits: others."
+
+
+def test_credits_that_only_narrow_it_down_are_the_reason():
+    [result] = solve({"a": seen(*by(6), spoken=talk(99))}, credited(), {}, SHOW)
+    assert not (result.strong or result.likely) and result.reason == CREDITS_NARROW

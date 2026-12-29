@@ -570,6 +570,9 @@ class Runner:
             log(f"{file_name(file)}: {found}, {verdict(result)}")
             if file.key in outcome.out_of_tries:
                 log(f"{file_name(file)}: Tried {MAX_TRIES_PER_FILE} sets of subtitles. Run again to try more.")
+            if file.key in outcome.nothing_left:
+                log(f"{file_name(file)}: No subtitles left to try for the episodes it could be, so running again "
+                    "won't help.")
         if only is not None:  # a file that had been sure may now be contradicted, so save that too
             only = set(only) | {f.key for f, r in zip(group.files, outcome.results) if not r.strong}
         save(missing, outcome.results)

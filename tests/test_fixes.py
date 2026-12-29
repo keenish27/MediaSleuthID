@@ -10,8 +10,8 @@ import pytest
 
 from mediasleuth.fixes import TEMP, changes, digest, links, order, plan, temp_path
 from mediasleuth.library import ShowFolder, season_number, subtitle_files
-from mediasleuth.matching import HOLDS_TWO, NOT_CHOSEN, WAITING
-from mediasleuth.models import Episode, MatchResult, Pick, ReviewRow, VideoFile
+from mediasleuth.matching import CREDITS_NARROW, HOLDS_TWO, NOT_CHOSEN, NOTHING_COMPARED, TOO_CLOSE, WAITING
+from mediasleuth.models import Clue, Episode, MatchResult, Pick, ReviewRow, VideoFile
 from mediasleuth.naming import name_key
 from mediasleuth.review import as_item
 
@@ -135,14 +135,14 @@ class Folder:
         self.items, self.places, self.extra = [], {}, {}
 
     def add(self, place, code=None, kind="strong", pick=None, ticked=None, size=None, mtime_ns=None,
-            reason="", rejected=()):
+            reason="", rejected=(), missing=(), dialogue=0.5, clues=()):
         """A video at `place` that was matched to the episode `code`."""
         id = len(self.items) + 1
         path = ROOT / place
         file = VideoFile(path, str(Path(place).parent), size or 1000 + id, mtime_ns or id * 10**10)
-        result = MatchResult(file.key, episode(code) if code else None, kind == "strong", 0.5, None, 0.0,
-                             reason, kind == "likely")
-        row = ReviewRow(id, file, 1, {"tmdb_id": 7}, result, pick, ticked, rejected)
+        result = MatchResult(file.key, episode(code) if code else None, kind == "strong", dialogue, None, 0.0,
+                             reason, kind == "likely", tuple(clues))
+        row = ReviewRow(id, file, 1, {"tmdb_id": 7, "missing_references": list(missing)}, result, pick, ticked, rejected)
         self.items.append(as_item(row, {}, True))
         self.places[path] = file
         return id
@@ -228,6 +228,50 @@ def test_a_guess_that_another_file_shares_stays_unsure(folder, kind):
     folder.add(named("S01E01"), "S01E01", kind="unsure")
     folder.add("Season 01/x.mkv", "S01E01", kind=kind)
     assert kinds(folder)[0] == "unsure"
+
+
+WEAK = {"kind": "unsure", "reason": NOTHING_COMPARED, "missing": ("S01E01", "S01E02", "S01E09"), "dialogue": 0.0}
+
+
+def test_a_weak_guess_gives_way_to_a_name_no_other_file_claims(folder):
+    folder.add(named("S01E01"), "S01E09", **WEAK)
+    folder.add(named("S01E03"), "S01E03")
+    kept, _ = folder.changes()
+    assert (kept.kind, kept.new, kept.kept, kept.item.guesses) == ("probable", kept.old, True, ())
+    assert not (kept.ticked or kept.item.can_tick) and "no other file claims" in kept.item.why
+
+
+def test_two_weak_guesses_of_each_others_names_claim_nothing(folder):
+    folder.ring("S01E01 S01E02", **WEAK)
+    assert kinds(folder) == ["probable", "probable"]
+
+
+@pytest.mark.parametrize("more", [
+    {"missing": ("S01E09",)},  # compared with the name's episode, which didn't fit
+    {"dialogue": 0.2},
+    {"reason": TOO_CLOSE},
+    {"reason": CREDITS_NARROW},
+    {"reason": HOLDS_TWO},
+    {"clues": [Clue("summary", "S01E09", "", False)]},
+    {"rejected": ("S01E01",)},
+    {"rejected": ("S01E09",)}])
+def test_a_guess_with_something_behind_it_stays_unsure(folder, more):
+    folder.add(named("S01E01"), "S01E09", **WEAK | more)
+    assert kinds(folder) == ["unsure"]
+
+
+@pytest.mark.parametrize("other", [
+    {"code": "S01E01"}, {"code": "S01E01", "kind": "likely"}, {"pick": Pick((episode("S01E01"),))}])
+def test_a_name_another_file_claims_doesnt_beat_a_weak_guess(folder, other):
+    folder.add(named("S01E01"), "S01E09", **WEAK)
+    folder.add("Season 01/x.mkv", **other)
+    assert kinds(folder)[0] == "unsure"
+
+
+def test_a_name_two_files_have_doesnt_beat_a_weak_guess(folder):
+    folder.add(named("S01E01"), "S01E09", **WEAK)
+    folder.add("Season 01/s01e01.mkv", "S01E02")
+    assert kinds(folder) == ["unsure", "wrong"]
 
 
 def test_a_guess_the_user_said_no_to_stays_unsure(folder):

@@ -53,6 +53,7 @@ NOT_CHOSEN = "which isn't in the chosen season"
 TOO_CLOSE = "Two episodes scored too close together"
 ONLY_LEFT = "It's the only episode left"
 NOTHING_COMPARED = "No known subtitles have been compared yet"
+CREDITS_NARROW = "The credits rule out some episodes, but nothing tells the others apart"
 NO_MATCH = "Dialogue didn't match any episode well"
 
 _TIME = r"(\d+):(\d\d):(\d\d)[,.](\d+)"
@@ -482,6 +483,8 @@ class _Table:
             if code is None:
                 guess = guesses.get(key)
                 fallback = NO_MATCH if self.compared else NOTHING_COMPARED
+                if key in self.allow and not self.allow[key].issuperset(self.by_code):
+                    fallback = CREDITS_NARROW
                 named = guess in {c.code for c in clues[key] if c.kind not in _NARROWING}
                 if guess is None or (not named and self.dialogue[key][guess] < GUESS_DIALOGUE
                                      and self.summary[key][guess] < GUESS_SUMMARY):
@@ -553,6 +556,7 @@ class Outcome:
     top_scores: dict[str, list[tuple[str, float, float]]] = field(default_factory=dict)
     # files that used every try while more episodes were left
     out_of_tries: frozenset[str] = frozenset()
+    nothing_left: frozenset[str] = frozenset()  # and the others all have a sure match with another file
     misfiled: frozenset[str] = frozenset()  # episodes with subtitles that weren't theirs
 
 
@@ -575,6 +579,11 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
     results = table.solve()
     row = {key: number for number, key in enumerate(files)}
 
+    def not_compared(key: str) -> list[str]:
+        return [e.code for e in episodes if e.code in table.allowed(key)
+                and e.code not in table.compared
+                and (e.code not in asked or table.can_try_another(e.code))]
+
     def next_download(key: str) -> tuple[str, bool] | None:
         """An episode, and whether to get another version of its subtitles."""
         result = results[row[key]]
@@ -585,9 +594,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         if (skip_likely and result.likely) or table.settled(key):
             return None
         doubtful = table.doubtful(key)
-        left = [e.code for e in episodes if e.code in table.allowed(key)
-                and e.code not in table.compared
-                and (e.code not in asked or table.can_try_another(e.code))]
+        left = not_compared(key)
         if doubtful and (not left or table.points_to(key, doubtful[0])):
             return doubtful[0], True
         code = max(left, key=lambda code: table.rank(key, code), default=None)
@@ -620,8 +627,11 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
                    and next_download(r.file_key) is not None else r for r in results]
     out_of_tries = frozenset(key for key in files if tries[key] >= MAX_TRIES_PER_FILE
                              and next_download(key) is not None)
+    taken = {result.episode.code for result in results if result.strong}
+    nothing_left = frozenset(key for key in out_of_tries if taken.issuperset(not_compared(key))
+                             and not table.next_check(key) and not table.doubtful(key))
     return Outcome(results, downloaded, stopped, {key: table.top_three(key) for key in files},
-                   out_of_tries, table.misfiled())
+                   out_of_tries - nothing_left, nothing_left, table.misfiled())
 
 
 def verdict(result: MatchResult) -> str:

@@ -6,6 +6,7 @@ import pytest
 
 from helpers import words
 from mediasleuth import mover
+from mediasleuth.matching import NOTHING_COMPARED
 from test_fix_pages import SHOW, episode, fix, half_done, named  # noqa: F401
 from test_web import site  # noqa: F401
 
@@ -54,6 +55,17 @@ def test_a_guess_that_is_already_the_name_needs_nothing(fix):  # noqa: F811
     assert "Same as the app's best guess, but not proven." in text and "because unsure" in text
     assert "1 name is right, and 1 probably right." in words(bar(page)) and "nothing you need to fix" in text
     assert "who they say they are" not in text and 'name="tick"' not in page and "Choose episode" not in page
+
+
+def test_a_name_that_is_kept_doesnt_mention_the_weak_guess(fix):  # noqa: F811
+    id = fix.add(named("S04E01"), "S04E03", "unsure", reason=NOTHING_COMPARED, missing=["S04E01", "S04E03"], dialogue=0.0)
+    page = fix.page()
+    text = words(page)
+    assert "Probably right (1)" in text and "Unsure (" not in text and "nothing you need to fix" in text
+    assert "no other file claims this episode" in text and "best guess, but" not in text
+    assert "S04E03" not in text and "Title 3" not in text
+    opened = words(fix.page(f"/fix?open={id}"))
+    assert "no other file claims this episode" in opened and "Is it" not in opened
 
 
 def test_only_a_guess_that_differs_needs_an_answer(fix):  # noqa: F811

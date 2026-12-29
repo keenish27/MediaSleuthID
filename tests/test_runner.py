@@ -342,6 +342,18 @@ def test_five_tries_is_explained(world):
     assert len(world.source.fetched) == 5 and "Tried 5 sets of subtitles. Run again to try more." in log
 
 
+def test_no_new_run_is_suggested_when_only_matched_episodes_are_left(world):
+    world.tmdb = FakeTmdb(credits=True)
+    for n in range(1, 11):
+        world.add(f"{D1}/{n:02d}.mkv", None)
+        world.screen[f"{n:02d}.mkv"] = credits_on_screen(4, n)
+    world.add(f"{D1}/z.mkv", 77)
+    for n in range(11, 16):
+        world.store.set_cached(f"no-subtitles:7589:S04E{n}", {"none": True})
+    log = world.log(world.go())
+    assert "z.mkv: No subtitles left to try for the episodes it could be" in log and "Run again" not in log
+
+
 def test_five_tries_not_claimed_when_none_are_left(world):
     world.add(f"{D1}/a.mkv", 77)
     for n in range(1, 16):

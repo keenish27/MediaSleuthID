@@ -13,12 +13,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .library import ShowFolder, season_folder, season_number, subtitle_ending
-from .matching import HOLDS_TWO, NOT_CHOSEN
+from .matching import GUESS_DIALOGUE, HOLDS_TWO, NO_MATCH, NOT_CHOSEN, NOTHING_COMPARED
 from .models import Pick, VideoFile
 from .mover import ROUNDING_NS, is_protected
 from .naming import LONGEST_NAME, TEMP, CannotName, library_path, name_key
 from .review import CHOICE, Item, pick_of
 
+KEPT = "The app couldn’t tell. It kept the name because no other file claims this episode."
 _CODES = re.compile(r"(?<![a-z0-9])s(\d{1,2})((?:-?e\d{1,3})+)(?!\d)", re.IGNORECASE)
 
 
@@ -63,8 +64,8 @@ class Change:
     """A video, and the name it should have.
 
     kind: wrong (its name says another episode, or none), wording (the right episode, written or
-    filed differently), right, probable (a guess, but the episode in its name), or unsure (`new` is a
-    guess, if there is one).
+    filed differently), right, probable (not proven, but the best guess is the episode in its name, or is too
+    weak to doubt that name: `kept`), or unsure (`new` is a guess, if there is one).
     """
 
     item: Item
@@ -72,6 +73,7 @@ class Change:
     new: Path | None
     kind: str
     ticked: bool
+    kept: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,14 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
     """Each item's tick box is set to suit renaming: only a sure, wrong name starts ticked."""
     found = []
     answers = Counter(code for item in items if (pick := pick_of(item.row)) for code in pick.codes)
+    claimed = {(e.season, e.number) for item in items if not _weak(item) and (pick := pick_of(item.row))
+               for e in pick.episodes}
+    named = Counter(code for video in show.videos for code in _codes_in(video.path.name))
     for item in items:
+        if _weak(item) and _name_stands(item, claimed, named):
+            item = replace(item, can_tick=False, default=False, ticked=False, guesses=(), why=KEPT)
+            found.append(Change(item, item.row.file.path, item.row.file.path, "probable", False, kept=True))
+            continue
         old, pick, new = item.row.file.path, pick_of(item.row), None
         if pick:
             try:
@@ -118,6 +127,25 @@ def _probable(item: Item, answers: Counter) -> bool:
     guess = result.episode
     return ({(guess.season, guess.number)} == _codes_in(item.row.file.path.name) and answers[guess.code] == 1
             and result.reason != HOLDS_TWO and not result.reason.endswith(NOT_CHOSEN))
+
+
+def _weak(item: Item) -> bool:
+    """Whether a guess has nothing behind it: it's one of the episodes left over."""
+    result = item.row.result
+    return (item.kind == "Unsure" and not item.stopped and bool(item.guesses)
+            and result.reason in (NO_MATCH, NOTHING_COMPARED) and all(clue.kind == "length" for clue in result.clues)
+            and max(result.dialogue, result.runner_up_dialogue) < GUESS_DIALOGUE)
+
+
+def _name_stands(item: Item, claimed: Collection[tuple[int, int]], named: Counter) -> bool:
+    """Whether nothing speaks against the episode in the file's name, though the guess is another."""
+    codes, guess = _codes_in(item.row.file.path.name), item.row.result.episode
+    if len(codes) != 1 or (guess.season, guess.number) in codes:
+        return False
+    [(season, number)] = codes
+    code = f"S{season:02d}E{number:02d}"
+    return ((season, number) not in claimed and named[season, number] == 1 and code not in item.row.rejected
+            and code in item.row.group.get("missing_references", ()))  # else its subtitles didn't fit
 
 
 def _new_path(old: Path, pick: Pick, show: ShowFolder) -> Path:
