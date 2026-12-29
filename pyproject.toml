@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mediasleuth"
-version = "0.1.13"
+version = "0.1.14"
 description = "Works out which episode or movie each ripped video file is."
 license = "MIT"
 requires-python = ">=3.14,<3.15"
