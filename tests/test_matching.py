@@ -1074,3 +1074,13 @@ def test_at_the_limit_an_unsure_file_waits_and_a_likely_one_stays(listed, kind):
     outcome, _ = backed({"a": 1}, {"S01E01": listed}, StopDownloads, skip_likely=False)
     [found] = outcome.results
     assert found.likely == (kind == "likely") and (found.reason == "Waiting for subtitles") == (kind == "waiting")
+
+
+def test_scores_are_the_same_as_comparing_each_pair():
+    """The table compares every file in one pass. Short texts have too little to compare."""
+    files = {"whole": talk(1), "separate": another(1), "part": talk(1, 300), "short": talk(1, 40), "none": "", "other": talk(2)}
+    listed = {"S01E01": [another(1)], "S01E02": [talk(2, 200)], "S01E03": [talk(3, 45)]}
+    outcome = match_with_downloads({name: clues(srt) for name, srt in files.items()}, PLAIN[:3], listed, lambda episode: None)
+    for name, srt in files.items():
+        for code, dialogue, _ in outcome.top_scores[name]:
+            assert dialogue == dialogue_score(srt, listed[code][0]), (name, code)

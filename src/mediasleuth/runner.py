@@ -199,19 +199,23 @@ def read_free_clues(group: Group, clues: dict[str, FileClues],
     """
     episodes, whole_show, references = known
 
-    def not_strong(known_subtitles: dict[str, list[Reference]]) -> list[VideoFile]:
+    def not_strong(unread: list[VideoFile], known_subtitles: dict[str, list[Reference]]) -> list[VideoFile]:
+        if not unread:  # comparing a long show takes a while
+            return []
         results = solve({f.key: clues[f.key] for f in group.files}, episodes, known_subtitles,
                         group.show, whole_show)
-        return [f for f, result in zip(group.files, results) if not result.strong]
+        strong = {result.file_key for result in results if result.strong}
+        return [f for f in unread if f.key not in strong]
 
     def add(files: list[VideoFile], field: str, read: Callable, doing: str, done: str) -> None:
         add_reading(clues, files, field, read, doing, done, save, log, progress, lambda lacking: begin(field, lacking))
 
     # saved subtitles may be another episode's, so they never replace looking at the picture
-    add(not_strong({}), "screen", read_screen, "Reading on-screen text in", "read the picture")
+    unseen = [f for f in group.files if clues[f.key].screen is None]
+    add(not_strong(unseen, {}), "screen", read_screen, "Reading on-screen text in", "read the picture")
     if read_speech:
-        add([f for f in not_strong(references) if not clues[f.key].dialogue], "spoken", read_speech,
-            "Listening to", "listened to the speech")
+        unheard = [f for f in group.files if clues[f.key].spoken is None and not clues[f.key].dialogue]
+        add(not_strong(unheard, references), "spoken", read_speech, "Listening to", "listened to the speech")
 
 
 class Runner:

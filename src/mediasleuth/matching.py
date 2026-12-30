@@ -180,6 +180,11 @@ class _Table:
         self.summary = {key: summary_scores(c.text, episodes) for key, c in files.items()}
         self._spoken = {key: _sequences(c.text) for key, c in files.items()}
         self.word_count = {key: len(words(c.text)) for key, c in files.items()}
+        self._holders: dict[tuple[str, ...], list[str]] = {}  # which files say each sequence
+        for key, spoken in self._spoken.items():
+            for sequence in spoken:
+                self._holders.setdefault(sequence, []).append(key)
+        self._alike: dict[tuple[int, int], float] = {}  # by the ids of two versions, which last as long as the table
         self.show = show
         self.versions: dict[str, list[_Version]] = {}
         self.misnumbered: dict[str, tuple[str, ...]] = {}  # whose subtitles were named as other episodes
@@ -242,13 +247,25 @@ class _Table:
         else:
             self._add_version(code, srt, title_in_name(name, self.by_code[code], self.regular, self.show))
 
+    def _in_files(self, sequences: set[tuple[str, ...]]) -> dict[str, float]:
+        """What _overlap gives for each file, but in one pass: a long show has hundreds of files and versions."""
+        shared = Counter(key for sequence in sequences for key in self._holders.get(sequence, ()))
+        smaller = {key: min(len(spoken), len(sequences)) for key, spoken in self._spoken.items()}
+        return {key: shared[key] / n if n >= 50 else 0.0 for key, n in smaller.items()}
+
+    def _likeness(self, a: _Version, b: _Version) -> float:
+        pair = (id(a), id(b)) if id(a) < id(b) else (id(b), id(a))
+        if pair not in self._alike:
+            self._alike[pair] = _overlap(a.sequences, b.sequences)
+        return self._alike[pair]
+
     def _add_version(self, code: str, srt: str, titled: bool) -> None:
         if code not in self.by_code:
             return
         sequences, versions = _sequences(srt), self.versions.setdefault(code, [])
         version = _Version(
             sequences, len(words(srt)),
-            {key: _overlap(spoken, sequences) for key, spoken in self._spoken.items()},
+            self._in_files(sequences),
             any(_overlap(sequences, v.sequences) >= SAME_TEXT for v in versions),
             titled)
         version.misfiled = any(score >= self._enough(key) and self._ruled_out(key, code)
@@ -275,7 +292,7 @@ class _Table:
         """Versions that can't be of the same episode, so at least one is filed under the wrong one."""
         kept = [v for v in self.versions.get(code, ()) if not v.misfiled and not v.copy]
         return [v for v in kept if any(
-            _overlap(v.sequences, w.sequences) < OTHER_TEXT and 2 * min(v.word_count, w.word_count) >= max(v.word_count, w.word_count)
+            self._likeness(v, w) < OTHER_TEXT and 2 * min(v.word_count, w.word_count) >= max(v.word_count, w.word_count)
             for w in kept if w is not v)]
 
     def _find_strays(self) -> set[str]:
@@ -288,13 +305,13 @@ class _Table:
         outvoted = [(code, v) for code, found in doubted.items() if self._all_in(code) for v in found if self._outvoted(code, v)]
         self.voted |= {code for code, _ in outvoted}
         strays = outvoted + [(code, v) for code, found in doubted.items() for v in found if any(
-            _overlap(v.sequences, w.sequences) >= STRONG_DIALOGUE for other, versions in self.versions.items()
+            self._likeness(v, w) >= STRONG_DIALOGUE for other, versions in self.versions.items()
             if other != code and other not in doubted and other not in self.voted and self._all_in(other)
             and sum(not w.misfiled for w in versions) > 1
             for w in versions if not w.misfiled)]
         for code, stray in strays:
             for version in self.versions[code]:  # its copies too, which contradict nothing by themselves
-                version.misfiled |= version is stray or _overlap(version.sequences, stray.sequences) >= SAME_TEXT
+                version.misfiled |= version is stray or self._likeness(version, stray) >= SAME_TEXT
         return {code for code, _ in strays}
 
     def _all_in(self, code: str) -> bool:
@@ -303,17 +320,17 @@ class _Table:
     def _in_doubt(self, code: str) -> bool:
         """Whether its versions contradict each other, or those of such an episode have the same text as its own."""
         return bool(self._contradicted(code)) or any(
-            _overlap(v.sequences, w.sequences) >= STRONG_DIALOGUE
+            self._likeness(v, w) >= STRONG_DIALOGUE
             for other in self.versions if other != code for v in self._contradicted(other)
             for w in self.versions[code] if not w.misfiled)
 
     def _outvoted(self, code: str, version: _Version) -> bool:
         """Copies count here: each is another release that has this text under this number."""
         def votes(v: _Version) -> int:
-            return sum(_overlap(v.sequences, w.sequences) >= STRONG_DIALOGUE for w in kept)
+            return sum(self._likeness(v, w) >= STRONG_DIALOGUE for w in kept)
 
         kept = [v for v in self.versions[code] if not v.misfiled]
-        return any(votes(w) > votes(version) for w in kept if _overlap(version.sequences, w.sequences) < OTHER_TEXT)
+        return any(votes(w) > votes(version) for w in kept if self._likeness(version, w) < OTHER_TEXT)
 
     def _unclear(self, key: str, code: str) -> bool:
         """Whether only a contradicted version fits this file, and nothing else says it is that episode."""
@@ -433,7 +450,7 @@ class _Table:
     def _confirmed(self, code: str) -> bool:
         """Whether two separate versions agree with each other, so they are surely its own."""
         kept = [v for v in self.versions[code] if not v.misfiled and not v.copy]
-        return any(_overlap(a.sequences, b.sequences) >= STRONG_DIALOGUE
+        return any(self._likeness(a, b) >= STRONG_DIALOGUE
                    for n, a in enumerate(kept) for b in kept[:n])
 
     def doubtful(self, key: str) -> list[str]:

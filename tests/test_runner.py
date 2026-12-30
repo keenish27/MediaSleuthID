@@ -8,7 +8,7 @@ import pytest
 from helpers import another, summary, talk
 from mediasleuth.fixes import show_changes
 from mediasleuth.library import read_show
-from mediasleuth.matching import WAITING, NOTHING_COMPARED, Outcome
+from mediasleuth.matching import WAITING, NOTHING_COMPARED, Outcome, solve
 from mediasleuth.models import (Credit, Episode, FileClues, MatchResult, NoUsableSubtitles, Pick, Reference,
                                 ScreenLine, VideoFile)
 from mediasleuth.names_waiting import names_waiting
@@ -733,6 +733,17 @@ def test_picture_and_speech_are_saved_and_not_reread(encoded):
     before = list(encoded.steps)
     encoded.go()
     assert encoded.steps == before
+
+
+def test_nothing_is_compared_to_find_what_to_read_when_all_is_read(encoded, monkeypatch):
+    """Comparing a long show takes a while, so once is enough."""
+    compared = []
+    monkeypatch.setattr("mediasleuth.runner.solve", lambda *how: compared.append(1) or solve(*how))
+    encoded.add(f"{D1}/a.mkv", None)
+    encoded.go()
+    assert len(compared) == 2  # before the picture, and before the speech
+    encoded.go()
+    assert len(compared) == 2
 
 
 def test_failed_reading_is_retried_next_run(encoded):
