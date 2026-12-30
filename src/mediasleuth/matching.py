@@ -356,10 +356,12 @@ class _Table:
         The second value says whether versions contradict each other, so that a second one may be needed to decide.
         """
         fitting = self._fitting(key)
+        for code in fitting:
+            wanted = code, bool(self._contradicted(code))
+            if code not in taken and wanted not in asked and (wanted[1] or not self._confirmed(code)):
+                return wanted
         if fitting:
-            wanted = fitting[0], bool(self._contradicted(fitting[0]))
-            open_ = wanted[0] not in taken and wanted not in asked and (wanted[1] or not self._confirmed(wanted[0]))
-            return wanted if open_ else None
+            return None
         return next(((code, False) for code in self._fit_no_file(key, taken) if (code, False) not in asked), None)
 
     def _enough(self, key: str) -> float:

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from helpers import another, half, rewrap, summary, talk, talk_words, to_srt
@@ -1047,6 +1049,19 @@ def test_a_misfit_is_backed_up_when_the_first_service_has_no_more():
 def test_the_backup_is_asked_after_the_first_service():
     outcome, asked = backed({"a": 1}, {"S01E01": [WRONG]}, more=More(S01E01=[FIRST, SECOND]))
     assert outcome.results[0].likely and asked == []
+
+
+def test_the_backup_is_asked_about_each_episode_a_file_fits():
+    """Two releases have the episodes swapped, so the second file fits both, and settling one leaves it tied."""
+    def later(reference):  # the same episode, cut a little differently
+        return Reference(reference.srt.split("\n\n", 1)[1], reference.release + " later")
+    right, wrong = swapped("B"), swapped("b")
+    one, two = right["S01E01"][0], Reference(talk(2), "Release B")
+    listed = {"S01E01": [one, replace(one, release="B again"), wrong["S01E01"][0], later(wrong["S01E01"][0])],
+              "S01E02": [two, replace(two, release="B again"), Reference(talk(1), "b"), later(Reference(talk(1), "b"))]}
+    outcome, asked = backed({"a": 1, "b": 2}, listed, Reference(talk(2), "Keyed"), None, Reference(talk(1), "Keyed"))
+    assert list(dict.fromkeys(asked)) == ["S01E02", "S01E01"]
+    assert [(r.episode.number, r.likely, r.strong) for r in outcome.results] == [(1, True, False), (2, True, False)]
 
 
 def test_at_most_two_backups_for_a_file():
