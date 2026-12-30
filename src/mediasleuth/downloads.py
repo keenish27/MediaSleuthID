@@ -97,14 +97,15 @@ class Downloads:
                   f"for {episode.short}")
         return None
 
-    def confirm(self, tmdb_id: int, episode: Title, named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
-        """Another version from the free service only, if it has one."""
-        if not self._free or self._free.stopped or self._none_known(self._free, tmdb_id, episode, True):
+    def confirm(self, tmdb_id: int, episode: Title, copy: bool,
+                named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
+        """Another version from the free service only, if it has one. With `copy`, its text may be saved already."""
+        if not self._free or self._free.stopped or not copy and self._none_known(self._free, tmdb_id, episode, True):
             return None
-        return self._ask(self._free, tmdb_id, episode, True, named)
+        return self._ask(self._free, tmdb_id, episode, True, named, copy)
 
     def _ask(self, service: _Service, tmdb_id: int, episode: Title, another: bool,
-             named: Callable[[str], Collection[str]] | None) -> Reference | None:
+             named: Callable[[str], Collection[str]] | None, copy: bool = False) -> Reference | None:
         """None if there are none, or if the service stopped."""
         versions = self._store.get_references(tmdb_id, episode.code) if another else []
         skip = {r.release for r in versions}
@@ -112,7 +113,7 @@ class Downloads:
             skip |= {release for release in self._store.saved_releases(tmdb_id) if episode.code in named(release)}
         try:
             reference = service.ready().fetch(tmdb_id, episode, skip, named)
-            while service.name == FREE and reference and any(
+            while service.name == FREE and not copy and reference and any(
                     dialogue_score(reference.srt, saved.srt) >= SAME_TEXT for saved in versions):
                 skip.add(reference.release)  # a copy proves nothing more
                 reference = service.ready().fetch(tmdb_id, episode, skip, named)

@@ -14,7 +14,7 @@ from .opensubs import MAX_FILE_BYTES, MIN_WORDS
 from .tmdb import USER_AGENT, ServiceError
 
 BASE = "https://api.subvault.tv"
-NAME = "Subvault"
+NAME = "Subvault"  # begins the names of its saved releases
 DOWN = "Subvault isn't responding. Try again later."
 BUSY = "Subvault is limiting requests. Try again later."
 PAUSE_S = 1

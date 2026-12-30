@@ -492,7 +492,7 @@ class Runner:
                                        group.show, whole_show,
                                        lambda episode: fetch(episode, another=True),
                                        downloads.unavailable(group.tmdb_id, episodes, another=True),
-                                       (lambda episode: downloads.confirm(group.tmdb_id, episode, named)) if self._make_free else None)
+                                       (lambda episode, copy: downloads.confirm(group.tmdb_id, episode, copy, named)) if self._make_free else None)
         self._store.set_progress(batch_id, len(group.files), len(group.files), "Comparing clues")
         for code in sorted(outcome.misfiled):
             log(f"{code}: some subtitles listed for it seem to belong to another episode, so they "

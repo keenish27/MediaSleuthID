@@ -128,3 +128,12 @@ def test_only_the_service_with_a_limit_reports_what_is_left(desk):
     assert downloads.left is None
     downloads.fetch(SHOW, ONE)
     assert downloads.left == 4 and "4 downloads left" in desk.log
+
+
+def test_a_second_look_never_uses_the_service_with_a_limit(desk):
+    keyed = Source(KEYED)
+    downloads = desk.open(Source(FREE, Reference(talk(1), "Free two")), keyed)
+    downloads.fetch(SHOW, ONE)
+    assert downloads.confirm(SHOW, ONE, copy=False) is None
+    assert downloads.confirm(SHOW, ONE, copy=True).release == "Free two"
+    assert downloads.confirm(SHOW, ONE, copy=True) is None and not keyed.asked

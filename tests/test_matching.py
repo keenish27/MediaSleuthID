@@ -868,39 +868,65 @@ def matched(files, listed, confirm, **options):
                                 True, fetch_other=lambda episode: None, confirm=confirm, **options)
 
 
+class More:
+    """Gives each episode's further versions once."""
+
+    def __init__(self, **versions):
+        self.versions, self.asked = versions, []
+
+    def __call__(self, episode, copy):
+        self.asked.append((episode.code, copy))
+        left = self.versions.get(episode.code)
+        return left.pop(0) if left else None
+
+
 def test_a_lone_match_is_confirmed_by_another_version():
-    asked = []
-    found = matched({"a": 1}, {"S01E01": [FIRST]}, lambda episode: asked.append(episode.code) or SECOND)
-    assert asked == ["S01E01"] and found.results[0].strong
+    more = More(S01E01=[SECOND])
+    assert matched({"a": 1}, {"S01E01": [FIRST]}, more).results[0].strong
+    assert more.asked == [("S01E01", False)]
 
 
 def test_a_lone_match_stays_likely_when_there_is_no_other_version():
-    asked = []
-    found = matched({"a": 1}, {"S01E01": [FIRST]}, lambda episode: asked.append(episode.code))
-    assert asked == ["S01E01"] and found.results[0].likely
+    more = More()
+    assert matched({"a": 1}, {"S01E01": [FIRST]}, more).results[0].likely
+    assert more.asked == [("S01E01", False)]
 
 
 def test_a_version_of_another_episode_takes_the_likely_match_back():
-    [found] = matched({"a": 1}, {"S01E02": [FIRST]}, lambda episode: Reference(talk(2), "Release B")).results
+    [found] = matched({"a": 1}, {"S01E02": [FIRST]}, More(S01E02=[Reference(talk(2), "B")])).results
     assert not found.strong and not found.likely
     assert found.reason == "The subtitles listed for S01E02 don't agree with each other"
 
 
 def test_a_release_with_two_episodes_swapped_decides_nothing():
     listed = {"S01E01": [Reference(talk(2), "A")], "S01E02": [Reference(talk(1), "A")]}
-    other = {"S01E01": Reference(talk(1), "B"), "S01E02": Reference(talk(2), "B")}
-    found = matched({"a": 1, "b": 2}, listed, lambda episode: other[episode.code]).results
-    assert not any(r.strong or r.likely for r in found)
+    more = More(S01E01=[Reference(talk(1), "B")], S01E02=[Reference(talk(2), "B")])
+    assert not any(r.strong or r.likely for r in matched({"a": 1, "b": 2}, listed, more).results)
+
+
+def test_two_more_releases_outvote_the_one_with_swapped_episodes():
+    listed = {"S01E01": [Reference(talk(2), "A")], "S01E02": [Reference(talk(1), "A")]}
+    more = More(**{f"S01E0{n}": [Reference(talk(n), "B"), Reference(talk(n), "C")] for n in (1, 2)})
+    found = matched({"a": 1, "b": 2}, listed, more)
+    assert [r.episode.number for r in found.results if r.likely or r.strong] == [1, 2]
+    assert found.misfiled == {"S01E01", "S01E02"}
+
+
+def test_it_stops_asking_for_versions_at_some_point():
+    many = [Reference(talk(n), f"R{n}") for n in range(2, 15)]
+    more = More(S01E01=many)
+    matched({"a": 1}, {"S01E01": [FIRST]}, more)
+    assert len(more.asked) == 4
 
 
 def test_a_stray_version_is_set_aside_when_the_others_agree_on_its_real_episode():
     listed = {"S01E02": [Reference(talk(1), "A"), Reference(talk(2), "B")], "S01E01": [FIRST, SECOND]}
-    found = matched({"a": 1}, listed, lambda episode: None)
+    found = matched({"a": 1}, listed, More())
     assert found.results[0].strong and found.results[0].episode.number == 1
     assert found.misfiled == {"S01E02"}
 
 
 def test_a_short_piece_contradicts_nothing():
     piece = Reference("\n\n".join(talk(3).split("\n\n")[:20]), "Foreign lines")
-    [found] = matched({"a": 1}, {"S01E01": [FIRST]}, lambda episode: piece).results
+    [found] = matched({"a": 1}, {"S01E01": [FIRST]}, More(S01E01=[piece])).results
     assert found.likely and found.episode.number == 1
