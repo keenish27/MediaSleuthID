@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import mover
+from .answers import Once
 from .fixes import order
 from .jobs import Background
 from .models import FixSet, NameFix
@@ -50,15 +51,15 @@ class Renamer(Background):
     def undo(self, set_ids: Sequence[int]) -> bool:
         return self._work(lambda: self._undo(set_ids))
 
-    def why_not(self, one: FixSet, done: Sequence[FixSet]) -> str:
+    def why_not(self, one: FixSet, done: Sequence[FixSet], once: Once) -> str:
         """Why these names can't go back right now, or "". Only looks, and may wait for a drive.
         `done` are the sets that could have changed them again."""
         found: Found = {}
         try:
-            self._reach(one)
-            found = self._current_names(one)
+            once(self._reach_folder, one.root, one.marker)
+            found = self._current_names(one, once)
             if len(found) < len(one.files) or any(found[file.id][0] != file.old for file in one.files):
-                self._check(one, found, new=False)
+                self._check(one, found, False, once)
         except MoveRefused as refused:
             return _changed_later(one, found, done) or str(refused)
         except MovesPaused as pause:
@@ -220,16 +221,20 @@ class Renamer(Background):
             self._store.set_places({step.id: step.end})
 
     def _reach(self, one: FixSet) -> None:
+        self._reach_folder(one.root, one.marker)
+
+    @staticmethod
+    def _reach_folder(root: Path, marker: str) -> None:
         try:
-            mover.check_marker(one.root, one.marker)
+            mover.check_marker(root, marker)
         except MovesPaused:
             raise MovesPaused(AWAY) from None
 
-    def _current_names(self, one: FixSet) -> Found:
+    def _current_names(self, one: FixSet, once: Once | None = None) -> Found:
         """Which of its three names each file has now, by its size and time.
 
         Folders are listed, because a disk that ignores capitals finds a file under a name
-        that isn't quite the one it has.
+        that isn't quite the one it has. `once` is only for looking, since what it remembers can change.
         """
         listed: dict[Path, dict[str, str]] = {}
         found: Found = {}
@@ -238,7 +243,7 @@ class Renamer(Background):
                 places = [file.place] if file.place else []
                 for path in dict.fromkeys((*places, file.old, file.new, file.temp)):
                     if path.parent not in listed:
-                        listed[path.parent] = _names_in(path.parent)
+                        listed[path.parent] = (once or Once())(_names_in, path.parent)
                     names = listed[path.parent]
                     name = names.get(path.name) or names.get(unicodedata.normalize("NFC", path.name))
                     if name is None:
@@ -250,13 +255,15 @@ class Renamer(Background):
                         break
         except OSError:
             raise MovesPaused(AWAY) from None
-        self._reach(one)  # a drive that left meanwhile must not look like missing files
+        if once is None or len(found) < len(one.files):
+            self._reach(one)  # a drive that left meanwhile must not look like missing files
         return found
 
-    def _check(self, one: FixSet, found: Found, new: bool) -> None:
+    def _check(self, one: FixSet, found: Found, new: bool, once: Once | None = None) -> None:
         """Refuse, before anything is renamed, a set that can't change completely."""
-        protected = mover.read_protected(self._data_dir)
-        root = one.root.resolve()
+        once = once or Once()
+        protected = once(mover.read_protected, self._data_dir)
+        root = once(Path.resolve, one.root)
         held = {name_key(path) for path, _, _ in found.values()}
         for file in one.files:
             goal = _goal(file, new)
@@ -270,7 +277,8 @@ class Renamer(Background):
             if mover.is_protected(file.old, protected) or mover.is_protected(goal, protected):
                 refuse("This is in a protected folder, so the app won't change it")
             for folder in {file.old.parent, file.new.parent}:
-                if folder.is_symlink() or not (folder.resolve() == root or root in folder.resolve().parents):
+                real = once(Path.resolve, folder)
+                if once(Path.is_symlink, folder) or not (real == root or root in real.parents):
                     refuse("Its folder is a link to another place")
             for path in (goal, file.temp):
                 if os.path.lexists(path) and name_key(path) not in held:

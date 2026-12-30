@@ -41,7 +41,7 @@ from .names import movie_guesses, parse_folder_name
 from .names_waiting import names_waiting
 from .naming import name_key
 from .opensubs import LOGIN_NEEDED, OpenSubs, explained
-from .pictures import Pictures
+from .pictures import Pictures, on_its_own
 from .reading import file_name
 from .renamer import Renamer
 from .review import CHOICE, Item, decided_by, evidence_of, is_movie, kind_of, size_text
@@ -472,6 +472,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         return ""
 
     @app.get("/input/picture")
+    @on_its_own
     def input_picture(file: str):
         root = store.input_folder()
         try:
@@ -489,6 +490,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             return Response(FILM_ICON, media_type="image/svg+xml")
 
     @app.get("/batch/{batch_id}/picture/{number}.jpg")
+    @on_its_own
     def show_picture(batch_id: int, number: int):
         """A picture from a file of the show that is being matched. The address changes with the matching."""
         run = show_run(existing_batch(batch_id))

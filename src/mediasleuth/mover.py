@@ -94,6 +94,8 @@ def read_protected(data_dir: Path) -> tuple[Path, ...]:
 
 def is_protected(path: Path, protected: Sequence[Path]) -> bool:
     """Whether path is one of the folders or inside one, through any link or capitals."""
+    if not protected:
+        return False
     real = Path(path).resolve()
     for folder in protected:
         folder = Path(folder).resolve()

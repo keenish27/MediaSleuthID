@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from .answers import answers
+from .answers import Once, Remembered
 from .choosing import picture_since
 from .home import contents, files, renamed
 from .home import when as _when
@@ -20,7 +20,7 @@ from .library import subtitle_ending
 from .models import FixSet, Move, NameFix
 from .moves import GONE, Moves, may_be_kept
 from .naming import name_key
-from .pictures import Pictures
+from .pictures import Pictures, on_its_own
 from .renamer import Renamer
 from .review import size_text
 from .store import OPEN_FIXES, OPEN_MOVES, Store
@@ -193,6 +193,8 @@ def _name_rows(one: FixSet, steps: Sequence[dict], went_back: Collection[int]) -
 def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
                       fixes: Renamer, pictures: Pictures, lengths: Lengths) -> None:
 
+    remembered = Remembered()
+
     def outcome(undone: Sequence[int], names: Sequence[int]) -> tuple[str, str]:
         if moves.running or fixes.running:
             return "", ""
@@ -272,9 +274,11 @@ def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
         fixed = {name_key(file.old) for one in done for file in one.files}
         by_id = {one.id: one for one in done}
         maybe = [move for move in all_moves if may_be_kept(move)]
-        questions = {row["key"]: partial(moves.why_not, row["move"]) if "move" in row
-                     else partial(fixes.why_not, by_id[row["set"]], done) for row in rows}
-        got = answers(questions | {move.id: partial(moves.old_file, move) for move in maybe}, WAIT, None)
+        once = Once()
+        questions = {row["key"]: partial(moves.why_not, row["move"], once) if "move" in row
+                     else partial(fixes.why_not, by_id[row["set"]], done, once) for row in rows}
+        state = [(move.id, move.status, move.old_file) for move in all_moves], list(by_id), store.get_setting("finished_dir")
+        got = remembered.answers(state, questions | {move.id: partial(moves.old_file, move) for move in maybe}, WAIT, None)
         slow = []
         for row in rows:
             if row["key"] not in got:
@@ -325,6 +329,7 @@ def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
                             every=bool(all), q=q)
 
     @app.get("/history/{move}/picture.jpg")
+    @on_its_own
     def moved_picture(move: int):
         """A moved file's picture is saved under the place it came from."""
         if not (found := store.move(move)):
@@ -333,6 +338,7 @@ def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
                              [(found.destination, found.placed_ns), (found.source, found.mtime_ns)])
 
     @app.get("/history/names/{file}/picture.jpg")
+    @on_its_own
     def renamed_picture(file: int):
         found = next((one for fix in store.fix_sets() for one in fix.files if one.id == file), None)
         if not found:

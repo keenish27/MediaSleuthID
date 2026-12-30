@@ -4,8 +4,10 @@ import re
 import threading
 import time
 
+import pytest
+
 from helpers import newest_group, words
-from mediasleuth.answers import answers
+from mediasleuth.answers import Once, Remembered, answers
 from mediasleuth.models import Move
 from test_fix_pages import fix, named, site  # noqa: F401  (fixtures)
 from test_history import NAME, approve_all, replace_one, send
@@ -69,7 +71,7 @@ def test_opening_a_group_shows_the_page_it_is_on(review):  # noqa: F811
 
 def test_a_large_group_shows_fifty_files_and_undoes_all(review):  # noqa: F811
     made_up(review, 1, each=60)
-    review.site.app.state.moves.why_not = lambda move: ""
+    review.site.app.state.moves.why_not = lambda move, once: ""
     page = newest_group(review)
     assert page.count('<tr id="move-') == 50 and "Show all 60 files" in words(page)
     [form] = [f for f in re.findall(r"<form.*?</form>", page, re.S) if "Undo all 60" in f]
@@ -198,10 +200,48 @@ def test_answers_come_back_in_time_or_not_at_all():
     stuck.set()
 
 
+def test_a_slow_drive_is_waited_for_once_and_its_answers_are_kept():
+    drive, remembered = threading.Event(), Remembered()
+
+    def look(about="now"):
+        start = time.monotonic()
+        got = remembered.answers(about, {"file": lambda: drive.wait() and "can go back"}, 0.5, None)
+        return got, time.monotonic() - start
+    first, again = look(), look()
+    assert first[0] == again[0] == {} and first[1] >= 0.5 > 0.4 > again[1]
+    drive.set()
+    time.sleep(0.05)  # what was asked before is still answered
+    assert look()[0] == {"file": "can go back"}
+    drive.clear()
+    assert look()[0] == {"file": "can go back"}
+    assert look("after an undo")[0] == {}
+    drive.set()
+
+
+def test_a_new_answer_replaces_the_remembered_one():
+    remembered = Remembered()
+    assert [remembered.answers("now", {"file": lambda n=n: n}, 1, None) for n in (1, 2)] == [{"file": 1}, {"file": 2}]
+
+
+def test_the_same_question_is_asked_once_and_a_failure_again():
+    asked, once = [], Once()
+
+    def ask(name):
+        asked.append(name)
+        if name == "away":
+            raise OSError
+        return name.upper()
+    assert [once(ask, "a"), once(ask, "a"), once(ask, "b")] == ["A", "A", "B"]
+    for _ in range(2):
+        with pytest.raises(OSError):
+            once(ask, "away")
+    assert asked == ["a", "b", "away", "away"]
+
+
 def test_a_slow_drive_is_named_and_the_page_still_opens(review):  # noqa: F811
     two(review)
     stuck = threading.Event()
-    review.site.app.state.moves.why_not = lambda move: stuck.wait() and ""
+    review.site.app.state.moves.why_not = lambda move, once: stuck.wait() and ""
     start = time.monotonic()
     page = newest_group(review)
     stuck.set()
@@ -214,7 +254,7 @@ def test_a_slow_drive_is_named_and_the_page_still_opens(review):  # noqa: F811
 def test_a_check_that_fails_is_not_called_slow(review):  # noqa: F811
     two(review)
 
-    def denied(move):
+    def denied(move, once):
         raise PermissionError("no")
     review.site.app.state.moves.why_not = denied
     text = words(newest_group(review))

@@ -1,10 +1,13 @@
 """Pictures saved from the user's files, and the four clue icons."""
 
+import asyncio
 import re
 import shutil
 import threading
 
+import httpx
 import pytest
+from fastapi import FastAPI
 
 from mediasleuth import pictures as module
 from mediasleuth.models import Clue, Episode, MatchResult, Movie
@@ -220,3 +223,30 @@ def test_a_moved_file_without_a_picture_shows_a_film_icon(review, reads, problem
     answer = review.site.get(f"/history/{move.id}/picture.jpg")
     assert answer.status_code == 200 and "svg" in answer.headers["content-type"] and len(reads) == before
     assert answer.headers["cache-control"] == "no-store"  # its drive may be back later
+
+
+def test_pictures_do_not_keep_pages_waiting():
+    app, stuck, begun = FastAPI(), threading.Event(), []
+
+    @app.get("/picture")
+    @module.on_its_own
+    def one():
+        begun.append(1)
+        stuck.wait(10)
+
+    @app.get("/page")
+    def page():
+        return "here"
+
+    async def look():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://here") as web:
+            many = [asyncio.create_task(web.get("/picture")) for _ in range(60)]  # more than there are workers for pages
+            await asyncio.sleep(0.2)
+            answer = await asyncio.wait_for(web.get("/page"), 3)
+            stuck.set()
+            return answer.json(), {(await one).status_code for one in many}
+    try:
+        assert asyncio.run(look()) == ("here", {200}) and len(begun) == 60
+    finally:
+        stuck.set()

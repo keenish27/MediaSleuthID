@@ -21,7 +21,7 @@ from .models import Move, Replace, ReviewRow
 from .mover import MovesPaused
 from .moves import Moves, seen_kept
 from .naming import CannotName, name_key, tv_path
-from .pictures import Pictures
+from .pictures import Pictures, on_its_own
 from .review import (Item, Planned, Section, blocked, build, is_movie, pick_of, plan_moves, same_answers, size_text, something_new,
                      title_id)
 from .opensubs import explained
@@ -174,10 +174,12 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return RedirectResponse(f"/review#file-{id}", 303)
 
     @app.get("/review/{id}/frame/{number}.jpg")
+    @on_its_own
     def frame(id: int, number: int):
         return choosing.frame(pictures, find_row(rows(), id), number)
 
     @app.get("/review/{id}/taken.jpg")
+    @on_its_own
     def frame_there(id: int):
         """The file in Finished that already has this file's new name."""
         find_row(rows(), id)

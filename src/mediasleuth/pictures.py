@@ -4,12 +4,28 @@ import hashlib
 import os
 import secrets
 import threading
+from collections.abc import Callable
+from functools import partial, wraps
 from pathlib import Path
+
+from anyio import CapacityLimiter, to_thread
+from anyio.lowlevel import RunVar
 
 from .media import read_frame
 
 FRAMES = 4  # taken at even distances through the video
 _one_frame = threading.Lock()  # one ffmpeg at a time
+_apart: RunVar[CapacityLimiter] = RunVar("pictures")
+
+
+def on_its_own(address: Callable) -> Callable:
+    """For an address that may read a picture from a video: many of them at once must not keep the pages waiting."""
+    @wraps(address)
+    async def answer(*args, **values):
+        if (limit := _apart.get(None)) is None:
+            _apart.set(limit := CapacityLimiter(6))
+        return await to_thread.run_sync(partial(address, *args, **values), limiter=limit)
+    return answer
 
 
 class Pictures:

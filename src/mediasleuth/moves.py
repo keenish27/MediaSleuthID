@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path, PurePath
 
 from . import mover
-from .answers import answers
+from .answers import Once, answers
 from .jobs import Background
 from .models import Move
 from .mover import MovesPaused, MoveRefused, OriginalStays
@@ -86,11 +86,12 @@ class Moves(Background):
         if move and move.status == "look":
             self._store.update_move(id, status="failed")
 
-    def why_not(self, move: Move) -> str:
+    def why_not(self, move: Move, once: Once) -> str:
         """Why this move can't be undone right now, or "". Only looks, and may wait for a drive."""
         try:
-            self._reach(move)
-            if any(mover.is_protected(path, mover.read_protected(self._data_dir))
+            once(self._reach_folders, self._input_of(move), move.input_marker)
+            protected = once(mover.read_protected, self._data_dir)
+            if any(mover.is_protected(path, protected)
                    for path in (move.source, move.destination)):
                 return "This is in a protected folder, so the app won't change it"
         except MovesPaused as pause:
@@ -350,12 +351,14 @@ class Moves(Background):
 
     def _reach(self, move: Move) -> None:
         """Both folders must be the ones the user chose, or nothing moves."""
+        self._reach_folders(self._input_of(move), move.input_marker)
+
+    def _reach_folders(self, input_dir: Path, input_marker: str) -> None:
         self._check_finished()
-        input_dir = self._input_of(move)
         try:
             os.listdir(input_dir)
-            if move.input_marker:  # an empty folder can be left where a drive was
-                mover.check_marker(input_dir, move.input_marker)
+            if input_marker:  # an empty folder can be left where a drive was
+                mover.check_marker(input_dir, input_marker)
         except (OSError, MovesPaused):
             raise MovesPaused(NO_INPUT) from None
 

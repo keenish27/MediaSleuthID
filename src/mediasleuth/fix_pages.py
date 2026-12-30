@@ -23,7 +23,7 @@ from .mover import MovesPaused
 from .names_waiting import forget as forget_waiting, names_waiting, seen
 from .naming import TEMP, CannotName, library_path, name_key
 from .renamer import AWAY, NO_NOTES, Renamer
-from .pictures import Pictures
+from .pictures import Pictures, on_its_own
 from .review import Item, pick_of
 from .opensubs import explained
 from .runner import A_MOVIE, Group, Runner, library_group
@@ -266,6 +266,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return RedirectResponse(f"/fix#file-{id}", 303)
 
     @app.get("/fix/{id}/frame/{number}.jpg")
+    @on_its_own
     def frame(id: int, number: int):
         folder = root()
         return choosing.frame(pictures, find_row([row for row in store.review_rows()
