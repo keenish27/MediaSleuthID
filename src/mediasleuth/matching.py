@@ -171,7 +171,8 @@ class _Table:
     """Every file scored against every episode; references can be added one by one."""
 
     def __init__(self, files: dict[str, FileClues], episodes: list[Episode],
-                 references: References, show: str, whole_show: list[Episode] | None):
+                 references: References, show: str, whole_show: list[Episode] | None, more_to_come: bool = False):
+        """With `more_to_come`, versions vote on an episode only once `no_more_of` or MAX_CHECKED says all are in."""
         self.files, self.episodes = files, episodes
         self.by_code = {e.code: e for e in episodes}
         self.compared: set[str] = set()
@@ -184,6 +185,9 @@ class _Table:
         self.misnumbered: dict[str, tuple[str, ...]] = {}  # whose subtitles were named as other episodes
         self._elsewhere = Counter()  # how many of those were tried for each
         self.no_more: set[tuple[str, bool]] = set()  # what to_confirm asked for, and there was none
+        self.more_to_come = more_to_come
+        self.complete: set[str] = set()  # episodes with every version in
+        self.voted: set[str] = set()  # episodes whose versions contradicted each other, decided by a vote
         self.no_others: set[str] = set()  # episodes with no more versions to try
         self.unavailable: set[str] = set()  # episodes whose subtitles can't be had
         whole_show = whole_show or episodes
@@ -250,6 +254,16 @@ class _Table:
         version.misfiled = any(score >= self._enough(key) and self._ruled_out(key, code)
                                for key, score in version.scores.items())
         versions.append(version)
+        self._set_strays_aside(code)
+
+    def no_more_of(self, wanted: tuple[str, bool], stopped: bool = False) -> None:
+        """There is no more of what to_confirm asked for, or with `stopped`, it can't be had now."""
+        self.no_more.add(wanted)
+        if wanted[1] and not stopped:
+            self.complete.add(wanted[0])
+            self._set_strays_aside(wanted[0])
+
+    def _set_strays_aside(self, code: str) -> None:
         for changed in {code} | self._find_strays():
             kept = [v for v in self.versions[changed] if not v.misfiled]
             if kept:
@@ -271,14 +285,27 @@ class _Table:
         Returns the codes that had such a version.
         """
         doubted = {code: found for code in self.versions if len(self.versions[code]) > 1 and (found := self._contradicted(code))}
-        strays = [(code, v) for code, found in doubted.items() for v in found
-                  if self._outvoted(code, v) or any(
-                      _overlap(v.sequences, w.sequences) >= STRONG_DIALOGUE for other, versions in self.versions.items()
-                      if other != code and other not in doubted and sum(not w.misfiled for w in versions) > 1
-                      for w in versions if not w.misfiled)]
-        for _, version in strays:
-            version.misfiled = True
+        outvoted = [(code, v) for code, found in doubted.items() if self._all_in(code) for v in found if self._outvoted(code, v)]
+        self.voted |= {code for code, _ in outvoted}
+        strays = outvoted + [(code, v) for code, found in doubted.items() for v in found if any(
+            _overlap(v.sequences, w.sequences) >= STRONG_DIALOGUE for other, versions in self.versions.items()
+            if other != code and other not in doubted and other not in self.voted and self._all_in(other)
+            and sum(not w.misfiled for w in versions) > 1
+            for w in versions if not w.misfiled)]
+        for code, stray in strays:
+            for version in self.versions[code]:  # its copies too, which contradict nothing by themselves
+                version.misfiled |= version is stray or _overlap(version.sequences, stray.sequences) >= SAME_TEXT
         return {code for code, _ in strays}
+
+    def _all_in(self, code: str) -> bool:
+        return not self.more_to_come or code in self.complete or len(self.versions[code]) >= MAX_CHECKED
+
+    def _in_doubt(self, code: str) -> bool:
+        """Whether its versions contradict each other, or those of such an episode have the same text as its own."""
+        return bool(self._contradicted(code)) or any(
+            _overlap(v.sequences, w.sequences) >= STRONG_DIALOGUE
+            for other in self.versions if other != code for v in self._contradicted(other)
+            for w in self.versions[code] if not w.misfiled)
 
     def _outvoted(self, code: str, version: _Version) -> bool:
         """Copies count here: each is another release that has this text under this number."""
@@ -300,7 +327,7 @@ class _Table:
         The second value says whether a copy of a saved text will do, which it does to outvote a contradicted one.
         """
         for code in self._fitting(key):
-            wanted = code, bool(self._contradicted(code))
+            wanted = code, self._in_doubt(code)
             if len(self.versions[code]) < MAX_CHECKED and wanted not in self.no_more and (wanted[1] or not self._confirmed(code)):
                 return wanted
         return None
@@ -386,7 +413,8 @@ class _Table:
     def _backed_up(self, key: str, code: str) -> bool:
         """Subtitles can be filed under the wrong episode, so one set isn't enough alone.
 
-        Credits that fit many episodes would fit the wrong one just as well.
+        Credits that fit many episodes would fit the wrong one just as well. Where versions contradict each other, more
+        of them isn't enough either: several releases can have the same two episodes swapped.
         """
         fit = self.allow.get(key, frozenset())
         if code in fit and len(fit) <= CREDITS_BACKUP_MAX:
@@ -394,6 +422,8 @@ class _Table:
         summary = self._summary_clue(key)
         if summary and summary.code == code:
             return True
+        if code in self.voted or self._contradicted(code):
+            return False
         matching = [v for v in self.versions[code]
                     if not v.misfiled and v.scores[key] >= self._enough(key)]
         return any(v.titled for v in matching) or sum(not v.copy for v in matching) > 1
@@ -695,9 +725,10 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
     `unavailable` holds codes recently found to have no usable subtitles, and `no_others`
     those with no more versions. `fetch_other` gets a version not tried yet, and `confirm` one that uses up no limit,
     which may be a copy of a saved one if its second argument says so. `backup` gets one from the service with a
-    limit, for files that the other one didn't settle. Its second argument allows a second one.
+    limit, for files that the other one didn't settle. Its second argument allows a second one. All of them raise
+    StopDownloads when they can't be asked now.
     """
-    table = _Table(files, episodes, references, show, whole_show)
+    table = _Table(files, episodes, references, show, whole_show, more_to_come=bool(confirm))
     asked = table.unavailable = set(unavailable)
     table.no_others = set(no_others if fetch_other else table.by_code)
     tries = dict.fromkeys(files, 0)
@@ -727,9 +758,28 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         code = max(left, key=lambda code: table.rank(key, code), default=None)
         return (code, table.tried(code) > 0) if code else None
 
-    postponed: set[tuple[str, bool]] = set()
-    def compare_likeliest() -> None:
+    def add(code: str, known: Known | None) -> None:
         nonlocal results
+        if known is not None:
+            downloaded.append(code)
+            table.add_reference(code, known)
+            results = table.solve()
+
+    def get_another(wanted: tuple[str, bool]) -> None:
+        nonlocal results
+        known, stopped = None, False
+        try:
+            known = confirm(table.by_code[wanted[0]], wanted[1])
+        except StopDownloads:
+            stopped = True
+        if known is None:
+            table.no_more_of(wanted, stopped)
+            results = table.solve()
+        add(wanted[0], known)
+
+    postponed: set[tuple[str, bool]] = set()
+
+    def compare_likeliest() -> None:
         progress = True
         while progress:
             progress = False
@@ -737,12 +787,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
                 if (confirm and not results[row[key]].strong and table.word_count[key] >= FEWEST_WORDS
                         and (doubted := table.to_confirm(key))):
                     progress = True
-                    if (known := confirm(table.by_code[doubted[0]], doubted[1])) is None:
-                        table.no_more.add(doubted)
-                    else:
-                        downloaded.append(doubted[0])
-                        table.add_reference(doubted[0], known)
-                        results = table.solve()
+                    get_another(doubted)
                     continue
                 wanted = next_download(key, postponed)
                 if wanted is None or tries[key] >= MAX_TRIES_PER_FILE:
@@ -758,17 +803,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
                 if other and known is None:
                     table.no_others.add(code)
                 tries[key] += 1
-                if known is not None:
-                    downloaded.append(code)
-                    table.add_reference(code, known)
-                    results = table.solve()
-
-    def add(code: str, known: Known | None) -> None:
-        nonlocal results
-        if known is not None:
-            downloaded.append(code)
-            table.add_reference(code, known)
-            results = table.solve()
+                add(code, known)
 
     looked, backed_up = Counter(), Counter()  # how often for each file
     asked_backup: set[tuple[str, bool]] = set()
@@ -781,9 +816,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         for key in open_files if confirm else ():
             if not results[row[key]].likely and looked[key] < MAX_LOOKS and (code := table.to_replace(key, taken)):
                 looked[key] += 1
-                if (known := confirm(table.by_code[code], False)) is None:
-                    table.no_more.add((code, False))
-                add(code, known)
+                get_another((code, False))
                 return True
         for key in open_files if backup else ():
             if (results[row[key]].likely and skip_likely or backed_up[key] >= MAX_BACKUPS

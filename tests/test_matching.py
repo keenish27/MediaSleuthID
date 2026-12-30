@@ -912,6 +912,55 @@ def test_two_more_releases_outvote_the_one_with_swapped_episodes():
     assert found.misfiled == {"S01E01", "S01E02"}
 
 
+def swapped(*releases):
+    """Each release's versions of episodes 1 and 2. In a lower case one, they have each other's text."""
+    def one(n, release):
+        real = n if release.isupper() else 3 - n
+        return Reference((talk if release in "aA" else another)(real), f"Release {release}")
+    return {f"S01E0{n}": [one(n, release) for release in releases] for n in (1, 2)}
+
+
+def test_every_version_is_in_before_a_vote_decides():
+    """Two releases have the episodes swapped, and the fourth one listed makes it a tie."""
+    more = More(**swapped("a", "b", "B"))
+    found = matched({"a": 1, "b": 2}, swapped("A"), more)
+    assert not any(r.strong or r.likely for r in found.results)
+    assert not found.misfiled
+
+
+def test_an_episode_that_agrees_with_itself_waits_for_the_vote_on_its_neighbor():
+    """Its own two versions are both from releases with the episodes swapped."""
+    first, second = swapped("a", "b"), swapped("A", "a", "b", "B")
+    listed = {"S01E01": first["S01E01"], "S01E02": second["S01E02"][:2]}
+    more = More(S01E01=swapped("A", "B")["S01E01"], S01E02=second["S01E02"][2:])
+    assert not any(r.strong or r.likely for r in matched({"a": 1, "b": 2}, listed, more).results)
+
+
+def test_a_vote_alone_is_never_strong():
+    found = matched({"a": 1, "b": 2}, swapped("A"), More(**swapped("a", "B")))
+    assert [(r.episode.number, r.likely, r.strong) for r in found.results] == [(1, True, False), (2, True, False)]
+
+
+def test_a_copy_of_an_outvoted_version_is_set_aside_with_it():
+    more = More(S01E01=[SECOND], S01E02=[Reference(talk(1), "B"), *(Reference(talk(2), name) for name in "CDE")])
+    [found] = matched({"a": 1}, {"S01E01": [FIRST], "S01E02": [Reference(talk(1), "A")]}, more).results
+    assert found.episode.number == 1 and (found.likely or found.strong)
+
+
+def test_a_vote_and_a_summary_are_strong():
+    told = [Episode(1, 1, "", summary(1), None), *PLAIN[1:]]
+    [found] = match_with_downloads({"a": clues(talk(1))}, told, {"S01E01": [FIRST, SECOND, WRONG]}, lambda episode: None,
+                                   True, fetch_other=lambda episode: None, confirm=More()).results
+    assert found.strong
+
+
+def test_no_vote_when_the_service_stops_before_every_version_is_in():
+    def stops(episode, copy):
+        raise StopDownloads
+    [found] = matched({"a": 1}, {"S01E01": [FIRST, SECOND, WRONG]}, stops).results
+    assert not (found.strong or found.likely)
+
+
 def test_it_stops_asking_for_versions_at_some_point():
     many = [Reference(talk(n), f"R{n}") for n in range(2, 15)]
     more = More(S01E01=many)
@@ -941,7 +990,7 @@ def test_another_version_is_tried_when_none_fits_any_file():
     """Nothing points to the episode, so only its misfit gives it away."""
     more = More(S01E03=[Reference(talk(3), "Right"), Reference(another(3), "Right too")])
     [found] = matched({"a": 3}, {f"S01E0{n}": [Reference(talk(n if n != 3 else 70), f"R{n}")] for n in range(1, 5)}, more).results
-    assert found.strong and found.episode.number == 3
+    assert found.likely and found.episode.number == 3
 
 
 def test_a_version_that_fits_another_file_is_no_misfit():
@@ -985,19 +1034,19 @@ def test_a_likely_match_uses_the_backup_only_if_the_user_wants():
 def test_an_unsure_match_uses_the_backup():
     """The two versions contradict each other, and the backup's agrees with one."""
     outcome, asked = backed({"a": 1}, {"S01E01": [FIRST, WRONG]}, SECOND)
-    assert outcome.results[0].strong and asked == ["S01E01"]
+    assert outcome.results[0].likely and asked == ["S01E01"]
 
 
 def test_a_misfit_is_backed_up_when_the_first_service_has_no_more():
     outcome, asked = backed({"a": 1}, {"S01E01": [WRONG]}, FIRST)
     assert not outcome.results[0].likely and asked == ["S01E01"] * 2  # one against one settles nothing
     outcome, asked = backed({"a": 1}, {"S01E01": [WRONG]}, FIRST, SECOND)
-    assert outcome.results[0].strong and asked == ["S01E01"] * 2
+    assert outcome.results[0].likely and asked == ["S01E01"] * 2
 
 
 def test_the_backup_is_asked_after_the_first_service():
     outcome, asked = backed({"a": 1}, {"S01E01": [WRONG]}, more=More(S01E01=[FIRST, SECOND]))
-    assert outcome.results[0].strong and asked == []
+    assert outcome.results[0].likely and asked == []
 
 
 def test_at_most_two_backups_for_a_file():

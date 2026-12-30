@@ -100,10 +100,15 @@ class Downloads:
 
     def confirm(self, tmdb_id: int, episode: Title, copy: bool,
                 named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
-        """Another version from the free service only, if it has one. With `copy`, its text may be saved already."""
-        if not self._free or self._free.stopped or not copy and self._none_known(self._free, tmdb_id, episode, True):
+        """Another version from the free service only, if it has one. With `copy`, its text may be saved already.
+
+        Raises StopDownloads when it can't be asked now."""
+        if not self._free or not copy and self._none_known(self._free, tmdb_id, episode, True):
             return None
-        return self._ask(self._free, tmdb_id, episode, True, named, copy)
+        reference = None if self._free.stopped else self._ask(self._free, tmdb_id, episode, True, named, copy)
+        if reference is None and self._free.stopped:
+            raise StopDownloads
+        return reference
 
     def back_up(self, tmdb_id: int, episode: Title, second: bool = False,
                 named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
