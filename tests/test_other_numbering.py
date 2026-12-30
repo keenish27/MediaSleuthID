@@ -108,6 +108,8 @@ class Listed(Service):
             return super().__call__(request)
         self.requests.append(request)
         asked, page = request.url.params, int(request.url.params.get("page", 1))
+        if asked.get("page") == "1" or list(asked) != sorted(asked):  # as the real service does
+            return httpx.Response(301, headers={"Location": "/api/v1/subtitles"})
         found = [e for e in self.entries if "episode_number" not in asked
                  or e["attributes"]["feature_details"]["episode_number"] == int(asked["episode_number"])]
         shown = found[(page - 1) * 2:page * 2] if "episode_number" not in asked else found
@@ -150,6 +152,13 @@ def test_names_without_a_title_are_used_as_before():
     service = Listed([listed(1, 2, "Show.S01E02.WEB", 5), listed(2, 2, "Show.S01E02.HDTV", 90)])
     assert connect(service).fetch(7, STORIES[1], (), named) and service.downloaded() == [2]
     assert len(service.searches()) == 1
+
+
+def test_every_page_of_a_season_is_read():
+    service = Listed([listed(1, 2, "Show.S01E02b.Garden.Party.WEB"), listed(2, 5, "Show.S01E05.WEB"),
+                      listed(3, 6, "Show.S01E06.WEB"), listed(4, 7, "Show.S01E07.Two.Left.Shoes.WEB")])
+    assert connect(service).fetch(7, STORIES[1], (), named) and service.downloaded() == [4]
+    assert [r.url.params.get("page") for r in service.searches()] == [None, None, "2"]
 
 
 def test_a_season_is_listed_once():

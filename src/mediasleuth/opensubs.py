@@ -160,8 +160,10 @@ class OpenSubs:
         if (tmdb_id, season) not in self._seasons:
             found, page, pages = [], 1, 1
             while page <= min(pages, MAX_PAGES):
+                # asking for page 1 by number is answered with a redirect
                 body = self._body(self._call("GET", "/subtitles", params={
-                    "languages": "en", "page": page, "parent_tmdb_id": tmdb_id, "season_number": season}))
+                    "languages": "en", **({"page": page} if page > 1 else {}),
+                    "parent_tmdb_id": tmdb_id, "season_number": season}))
                 found += [entry.get("attributes", {}) for entry in body.get("data", [])]
                 pages, page = body.get("total_pages") or 1, page + 1
             usable = [a for a in found if self._complete(a)
