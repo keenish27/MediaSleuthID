@@ -15,8 +15,9 @@ from markupsafe import Markup
 
 from .store import Store
 
-LIMIT_REACHED = "The subtitle download limit has been reached."
-LIMIT_OVER = "The subtitle download limit has reset. You can press Match again now."
+LIMIT_REACHED = "The subtitle download limit has been reached."  # saved with a match and compared, so it stays
+LIMIT_SHOWN = "The OpenSubtitles download limit was reached."
+LIMIT_OVER = "The OpenSubtitles download limit has reset. You can press Match again now."
 DAY_S = 24 * 3600  # OpenSubtitles counts downloads by the day
 LONGEST_S = 26 * 3600  # so a later time is a mistake
 _KNOWN = "limit_resets"
@@ -76,7 +77,7 @@ def when_again(reset: Reset, now: float) -> Markup:
 
 
 def message(reset: Reset, now: float) -> Markup:
-    return Markup(LIMIT_OVER) if reset.over(now) else Markup("{} {}").format(LIMIT_REACHED, when_again(reset, now))
+    return Markup(LIMIT_OVER) if reset.over(now) else Markup("{} {}").format(LIMIT_SHOWN, when_again(reset, now))
 
 
 def learn(store: Store, exact: float | None, words: str | None) -> Reset:

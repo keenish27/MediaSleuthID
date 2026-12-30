@@ -4,9 +4,10 @@
 {% from "_looks.html" import picker with context %}
 {% set current = "Settings" %}{% set body = "settings" %}
 {% set title = choice.name if choice else service or {"look": "Look", "accuracy": "Accuracy test"}[slug] %}
-{% set about = choice.about if choice else {"tmdb": "A free database of shows and movies. The app needs it.", "opensubtitles": "A library of subtitles. Without it, more files end up Unsure or waiting.", "look": "Changes colors, lettering and pictures. Everything works the same.", "accuracy": "Checks how often the app is right, with files whose answers are known."}[slug] %}
+{% set about = choice.about if choice else {"tmdb": "A free database of shows and movies. The app needs it.", "opensubtitles": "Optional. The backup for TV shows, and the only source of subtitles for movies.", "look": "Changes colors, lettering and pictures. Everything works the same.", "accuracy": "Checks how often the app is right, with files whose answers are known."}[slug] %}
 {% block title %}{{ title }}{% endblock %}
 {% macro option(value, words, on) %}<label class="pickl"><input type="radio" name="value" value="{{ value }}"{% if on %} checked{% endif %}><span><b>{{ words[0] }}</b>{{ kit.path(words[1]) if slug == "movies" else words[1] }}</span></label>{% endmacro %}
+{% macro os_card() %}<div class="sheet"><h3>{{ kit.icon("key") }}Your key</h3>{{ keys.opensubtitles("", problems.login, problems.ask) }}</div>{% endmacro %}
 {% macro back() %}<a class="btn second" href="/settings">Back to Settings</a>{% endmacro %}
 {% block page %}
 {% call top(title) %}<p class="lead">{{ about }}</p>{% endcall %}
@@ -16,11 +17,11 @@
 <div class="sheet"><fieldset class="asks2"><legend class="vh">{{ title }}</legend>{{ option(1, choice.first, on) }}{{ option(0, choice.second, not on) }}</fieldset></div></div></form>
 {% elif service %}<form method="post" action="/settings" autocomplete="off"><button class="vh" tabindex="-1" aria-hidden="true">Save and test key</button>
 <input type="hidden" name="section" value="keys"><input type="hidden" name="service" value="{{ slug }}"><input type="hidden" name="test" value="1">
-{% call act("The key is entered" if (slug == "tmdb" and "tmdb_key" in entered) or (slug != "tmdb" and "os_key" in entered) else "No key yet", server.keys_kept ~ ".") %}{{ back() }}<button class="btn main">Save and test key</button>{% endcall %}
+{% set there = ("tmdb_key" if slug == "tmdb" else "os_key") in entered %}{% call act("The key is entered" if there else "No key entered", server.keys_kept ~ "." if there else "Nothing can be matched without one." if slug == "tmdb" else "The app works without one.") %}{{ back() }}<button class="btn main">Save and test key</button>{% endcall %}
 {% if checks %}<div class="notes"><div class="w">{% for works, text in checks if not works %}{% call msg("problem") %}<p>{{ text }}</p>{% endcall %}{% endfor %}</div></div>{% endif %}
-<div class="w ph2 onekey">{{ keys.tmdb() if slug == "tmdb" else keys.opensubtitles("", problems.login, problems.ask) }}{{ keys.promise() }}</div></form>
+<div class="w ph2 onekey">{{ keys.tmdb() if slug == "tmdb" else os_card() }}{{ keys.promise() }}</div></form>
 {% elif slug == "look" %}{% call act("Now: " ~ kit.look.name, "A new look is used at once.") %}{{ back() }}{% endcall %}
 <div class="w ph2">{{ picker("settings") }}</div>
-{% else %}{% call act("Fetch the subtitles it needs", "Uses up daily downloads.") %}{{ back() }}<form method="post" action="/test/fetch-all"><button class="btn main">Fetch all</button></form>{% endcall %}
+{% else %}{% call act("Fetch the subtitles it needs", "Can use up daily OpenSubtitles downloads.") %}{{ back() }}<form method="post" action="/test/fetch-all"><button class="btn main">Fetch all</button></form>{% endcall %}
 <div class="w ph2"><div class="sheet"><p>Downloads the subtitles of every episode in Input’s seasons that aren’t saved yet. It carries on where it stopped if you press it again.</p></div></div>{% endif %}
 {% endblock %}

@@ -38,7 +38,7 @@
 {% if batch.status == "failed" %}<div class="w ph2"><div class="sheet">{{ lines() }}</div></div>{% endif %}
 {% for entry in entries %}{% set movies = entry.kind == "movie" %}
 <section class="band" aria-labelledby="entry-{{ loop.index }}"><div class="w"><h2 id="entry-{{ loop.index }}">{{ entry.title }}</h2>
-{% if entry.rows %}<p class="note">{{ count(entry.rows|length, "file") }}: {% for kind, n in entry.counts.items() %}{{ n }} {{ kind }}{{ "" if loop.last else ", " }}{% endfor %}.{% if entry.downloads_left is not none %} {{ entry.downloads_left }} subtitle downloads left.{% endif %}</p>{% endif %}
+{% if entry.rows %}<p class="note">{{ count(entry.rows|length, "file") }}: {% for kind, n in entry.counts.items() %}{{ n }} {{ kind }}{{ "" if loop.last else ", " }}{% endfor %}.{% if entry.downloads_left is not none %} {{ entry.downloads_left }} OpenSubtitles downloads left.{% endif %}</p>{% endif %}
 {% if entry.notice %}<p class="note"><strong>{{ entry.notice }}</strong>{{ to_keys(entry.notice) }}</p>{% endif %}
 {% if entry.rows %}<ul class="lines recs">{% for row in entry.rows %}{% set r = row.result %}<li><div><strong>{{ kit.name(row.file) }}</strong>{% if row.folder %}<span class="fo">{{ kit.name(row.folder) }}</span>{% endif %}</div><div>{% if r.episode %}{{ "" if row.kind == "Strong" else "Best guess: " }}{{ r.episode.label }}{% else %}No guess{% endif %}
 <details><summary>{{ kit.icon("chevron") }}Details</summary><dl class="more"><dt>Why</dt><dd>{{ row.kind if row.kind == "Needs subtitles" else r.reason }}</dd>{% for label, text in row.evidence %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}

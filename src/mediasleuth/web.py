@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from . import opensubs, subvault
 from .allowance import Allowance
 from .choosing import FILM_ICON, KEEP_A_DAY, picture, save_show, show_choices
 from .fix_pages import add_fix_pages
@@ -40,7 +41,7 @@ from .moves import Moves, seen_kept
 from .names import movie_guesses, parse_folder_name
 from .names_waiting import names_waiting
 from .naming import name_key
-from .opensubs import LOGIN_NEEDED, OpenSubs, explained
+from .opensubs import LOGIN_NEEDED, NO_KEY as NO_OS_KEY, OpenSubs, explained
 from .pictures import Pictures, on_its_own
 from .reading import file_name
 from .renamer import Renamer
@@ -63,9 +64,9 @@ HOME, DRIVES = Path.home(), Path("/Volumes")
 WAIT_FOR_LENGTHS_S = 0.4  # so that most show the first time
 SETUP_AT_FOLDERS = "setup_at_folders"  # set while someone is choosing folders for the first time
 MOST_NAMED = 10  # video files named in the folder chooser
-NO_OS_KEY = "Enter your OpenSubtitles key in Settings."
+OUTAGES = {opensubs.DOWN, opensubs.BUSY, subvault.DOWN, subvault.BUSY}
 READY = {"both": "Both keys work.",
-         "tmdb": "The TMDB key works. You can add an OpenSubtitles key in Settings."}
+         "tmdb": "The TMDB key works."}
 SEPARATE = "Input and Finished must be separate folders, and neither can be inside the other."
 HALF_LOGIN = ("Enter both the OpenSubtitles username and password in Settings, or remove "
               "the one that is there.")
@@ -156,6 +157,8 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         return LOGIN_FIRST if keys.os_login == NEEDS_LOGIN and not keys.get("os_user") else ""
 
     def make_source() -> OpenSubs:
+        if not keys.get("os_key"):
+            raise ServiceError(NO_OS_KEY)
         if problem := opensubtitles_problem():
             raise ServiceError(problem)
         source = OpenSubs(*(keys.get(name) for name in ("os_key", "os_user", "os_password")),
@@ -182,7 +185,8 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         """A folder's name alone. The shared one has another name in here than outside."""
         return server.folder_name if server.production and folder == server.videos.resolve() else folder.name or str(folder)
 
-    templates.env.globals.update(mode=server.mode, looks=LOOKS, server=server, called=called)
+    templates.env.globals.update(mode=server.mode, looks=LOOKS, server=server, called=called,
+                                 has_os_key=lambda: bool(keys.get("os_key")))
     app = FastAPI(title="MediaSleuthID", docs_url=None, redoc_url=None, openapi_url=None)
     app.router.route_class = _LongFormRoute
     app.state.login = login
@@ -539,9 +543,10 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             tuple(Ask(group.title, ask, group.folders[0], len(group.files)) for group in stuck if (ask := ask_of(group))),
             next((group.problem for group in stuck if not ask_of(group)), ""),
             resets, opensubtitles_problem(), speech_notice(), unreadable, stopped == LIMIT_REACHED and bool(resets), stopped == LIMIT_REACHED and not resets,
-            "" if not opensubtitles_problem() else "login" if keys.get("os_key") else "key", server.key_once,
+            server.key_once,
             stopped == LOGIN_NEEDED and not keys.get("os_user"), of_names.name if of_names else "",
-            whole_of(batch) if latest else None, checked, store.get_setting("names_dir") or "")
+            whole_of(batch) if latest else None, checked, store.get_setting("names_dir") or "",
+            stopped if stopped in OUTAGES else "")
 
     def why_waiting(rows: list[ReviewRow]) -> tuple[str, str]:
         """What stopped the subtitles for these files, if it can still be so. For a limit that hasn't reset yet, also when

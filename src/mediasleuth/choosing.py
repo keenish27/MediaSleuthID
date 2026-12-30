@@ -15,8 +15,9 @@ from .movies import _MUCH_SHORTER
 from .names import edition_from, guesses_from, movie_guesses, part_of
 from .naming import LONGEST_EDITION, MOST_PARTS, BadEdition, CannotName, movie_path
 from .pictures import FRAMES, Pictures
-from .review import Item, Planned, clue_lines, describe, dialogue_lines, pick_of, reason_of, screen_lines
+from .review import Item, Planned, clue_lines, describe, dialogue_lines, is_movie, pick_of, reason_of, screen_lines
 from .store import Store
+from .subvault import NAME as SUBVAULT
 from .tmdb import ServiceError, Tmdb
 
 
@@ -64,6 +65,15 @@ def find_row(rows: Sequence[ReviewRow], id: int) -> ReviewRow:
         if row.id == id:
             return row
     raise HTTPException(404, "That file isn't on the review list any more.")
+
+
+def sources(store: Store, item: Item) -> list[str]:
+    """The services that gave the subtitles this match was compared with."""
+    result, show = item.row.result, item.row.group.get("tmdb_id")
+    if not result.episode or not result.dialogue:
+        return []
+    saved = store.get_references(result.episode.tmdb_id if is_movie(item.row) else show, result.episode.code)
+    return sorted({SUBVAULT if known.release.startswith(SUBVAULT + " ") else "OpenSubtitles" for known in saved}, reverse=True)
 
 
 def reason(store: Store, item: Item) -> str:

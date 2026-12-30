@@ -38,8 +38,8 @@ CHOICES = {choice.slug: choice for choice in (
            ("Off", "Files without subtitles are matched only by what is on screen, so more end up Unsure.")),
     Choice("likely", "confirm_likely", "Use subtitles to confirm Likely matches",
            "Subtitles can turn a Likely match into a Strong one.",
-           ("On", "Uses more of your daily downloads."),
-           ("Off", "Downloads are used only when nothing else fits.")),
+           ("On", "Takes longer, and can use more OpenSubtitles downloads."),
+           ("Off", "Subtitles are downloaded only when nothing else fits.")),
     Choice("limit", "continue_waiting", "Carry on when the download limit resets",
            "OpenSubtitles allows a number of downloads a day. Files that need more wait.",
            ("On", "The app matches waiting files by itself after the reset. It never moves anything. "
@@ -47,6 +47,9 @@ CHOICES = {choice.slug: choice for choice in (
            ("Off", "Files wait until you press Match.")))}
 LOGIN_SAVED = {"username": "Username changed.", "password": "Password changed. Other browsers were signed out."}
 SERVICES = {"tmdb": "TMDB", "opensubtitles": "OpenSubtitles"}
+KEY_OF = {"tmdb": "tmdb_key", "opensubtitles": "os_key"}
+CALLED = {"tmdb_key": "TMDB key", "os_key": "OpenSubtitles key", "os_user": "OpenSubtitles username",
+          "os_password": "OpenSubtitles password"}
 
 
 def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
@@ -60,8 +63,7 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
                     finished_dir=store.get_setting("finished_dir"), input_is_protected=input_is_protected(),
                     keys_lost=keys.lost, choices=[(choice, (choice.first if store.is_on(choice.field) else choice.second)[0])
                              for choice in CHOICES.values()],
-                    services=[(slug, name, bool(keys.get("tmdb_key" if slug == "tmdb" else "os_key")))
-                              for slug, name in SERVICES.items()],
+                    entered={slug for slug, key in KEY_OF.items() if keys.get(key)},
                     speech_notice=speech_notice(), downloads=allowance.note(), runs=len(store.batches()), checks=checks, saved=saved, error=error)
 
     def one_page(request: Request, name: str, checks=(), status: int = 200, **problems: str):
@@ -70,6 +72,9 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
                     entered={key for key in NAMES if keys.get(key)},
                     os_login=keys.os_login, problems=problems,
                     speech_notice=speech_notice(), model_folder=model_folder)
+
+    def wanted() -> list[str]:
+        return ["tmdb", *(["opensubtitles"] if keys.get("os_key") else [])]
 
     def check(*services: str) -> list[tuple[bool, str]]:
         checks = []
@@ -97,7 +102,7 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
 
     @app.post("/settings/test")
     def test_services(request: Request):
-        return the_list(request, checks=check(*SERVICES))
+        return the_list(request, checks=check(*wanted()))
 
     @app.get("/settings/{name}")
     def show_setting(request: Request, name: str):
@@ -121,11 +126,11 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
             if forget not in NAMES:
                 raise HTTPException(400, "There is no such key.")
             keys.forget(forget)
-            return the_list(request, saved="Key removed.")
+            return the_list(request, saved=f"{CALLED[forget]} removed.")
         enter()
         if service == "opensubtitles" and (problems := keys.login_problems()):
             return one_page(request, service, status=409, **problems)
-        checks = check(*([service] if service in SERVICES else SERVICES)) if test else []
+        checks = check(*([service] if service in SERVICES else wanted())) if test else []
         if service == "opensubtitles" and checks and checks[0][1].startswith(LoginRefused.STARTS):
             return one_page(request, service, status=409, login=checks[0][1])
         if service in SERVICES and not all(works for works, _ in checks):

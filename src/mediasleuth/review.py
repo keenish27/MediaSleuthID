@@ -48,6 +48,10 @@ class Item:
         return self.row.id
 
     @property
+    def could_use_key(self) -> bool:
+        return self.kind == "Unsure" and bool(self.row.group.get("wants_key"))
+
+    @property
     def seen(self) -> str:
         """Identifies the match on the page, so that a newer one is noticed."""
         pick = pick_of(self.row)

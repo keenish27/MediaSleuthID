@@ -14,19 +14,19 @@ OPTIONS = {"movies": "movie_folders", "listening": "use_speech", "likely": "conf
 
 def row(page, name):
     """What the list says a setting is, and what its button says."""
-    found = next(one for one in re.findall(r"<li.*?</li>", page, re.S) if f"<b>{name}</b>" in one)
+    found = next(one for one in re.findall(r"<li.*?</li>", page, re.S) if re.search(rf"<b>(\d\. )?{re.escape(name)}</b>", one))
     return words(found)
 
 
 def test_the_list_shows_what_everything_is_set_to(site):  # noqa: F811
     page = site.get("/settings").text
-    assert re.findall(r"<h2[^>]*>(.*?)</h2>", page) == ["Folders", "Matching", "Keys", "Look", "Login", "Troubleshooting"]
+    assert re.findall(r"<h2[^>]*>(.*?)</h2>", page) == ["Folders", "Matching", "Titles", "Subtitles", "Look", "Login", "Troubleshooting"]
     assert "Finished" in row(page, "Finished folder") and "Choose folder" in row(page, "Finished folder")
     assert "A folder for each movie" in row(page, "Movie filing")
     assert "On" in row(page, "Listen when there are no subtitles")
     assert "Off" in row(page, "Use subtitles to confirm Likely matches")
-    assert "Off" in row(page, "Carry on when the download limit resets")
-    assert "Not entered" in row(page, "TMDB") and "Add key" in row(page, "TMDB")
+    assert "Carry on when the download limit resets" not in page  # it is about a key that isn't there
+    assert "Needed, not entered" in row(page, "TMDB") and "Add key" in row(page, "TMDB")
     assert "tester" in row(page, "Username") and 'href="/settings/username"' in page
     assert "Signed in" in row(page, "This browser") and 'action="/signout"' in page
     assert "Open logs" in page and "See setup again" in page
@@ -37,6 +37,7 @@ def test_the_list_shows_what_everything_is_set_to(site):  # noqa: F811
 
 @pytest.mark.parametrize("name", [*OPTIONS, "tmdb", "opensubtitles", "look"])
 def test_each_setting_has_a_page_of_its_own(site, name):  # noqa: F811
+    site.app.state.keys.set("os_key", "K")
     assert f'href="/settings/{name}"' in site.get("/settings").text
     page = site.get(f"/settings/{name}").text
     assert "Back to Settings" in page and page.count("<h1") == 1
@@ -100,7 +101,7 @@ def test_examples_of_names_are_true(site):  # noqa: F811
 
 def test_the_next_step_of_setup_is_at_the_top(site):  # noqa: F811
     for path, button in (("/setup", "Continue"), ("/setup/folders", "Use these folders"),
-                         ("/setup/keys", "Save and test keys")):
+                         ("/setup/keys", "Finish setup")):
         page = site.get(path).text
         assert button in page.split('id="bar"')[1].split('class="w ph2"')[0], path
 

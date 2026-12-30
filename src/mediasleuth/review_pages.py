@@ -98,7 +98,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                   choosing.open_item(store, make_tmdb(), item, store.approved_codes(item.row.group["tmdb_id"])) | filled)
         opened["error"] = error
         return page(request, "one.html", status, item=item, opened=opened, movies=movie, nothing_new=nothing_new,
-                    away=input_away(), reason=choosing.reason(store, item), prefix="/review", back="Review",
+                    away=input_away(), reason=choosing.reason(store, item), sources=choosing.sources(store, item), prefix="/review", back="Review",
                     folder_page=group_page(folder))
 
     def notices(batch_id: int | None) -> dict[str, str]:
@@ -115,7 +115,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                 text = message(reset, now)
                 if alone and not reset.over(now):
                     text += " Or leave it: the app then carries on by itself, if it’s running and its computer is awake."
-            elif text:
+            elif text and "Match again" not in text:
                 text += " After that, press Match again."
             found[group["title"]] = text
         return found

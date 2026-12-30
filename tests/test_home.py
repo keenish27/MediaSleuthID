@@ -464,12 +464,12 @@ def test_drive_away_counts_each_file_once(review):  # noqa: F811
 # --- waiting for subtitles
 
 def test_a_missing_login_is_not_called_a_limit():
-    shown, lines = opening(State(**QUIET, waiting=2, keys="Your key needs a login.", needs="login"))
+    shown, lines = opening(State(**QUIET, waiting=2, keys="Your key needs a login."))
     assert shown.title == "2 files need subtitles" and shown.now == "They need your OpenSubtitles login"
     assert shown.main.to == "/settings/opensubtitles" and "limit" not in shown.text + shown.note
     assert not lines  # not said twice
-    lines = opening(State(**QUIET, new=1, waiting=1, keys="Enter your key.", needs="key"))[1]
-    assert [line.text for line in lines] == ["1 file needs subtitles. It needs your OpenSubtitles key."]
+    lines = opening(State(**QUIET, new=1, waiting=1, keys="Your key needs a login."))[1]
+    assert [line.text for line in lines] == ["1 file needs subtitles. It needs your OpenSubtitles login."]
 
 
 def test_a_refused_download_is_not_said_to_go_on():
@@ -490,11 +490,11 @@ def test_after_the_login_waiting_files_can_go_on():
 def test_a_limit_is_named_only_when_there_was_one():
     shown, _ = opening(State(**QUIET, waiting=2, limit=True, resets="You can match again in 5 hours."))
     assert shown.title == "2 files need subtitles" and shown.now == "You can match again in 5 hours."
-    assert shown.note == "The subtitle download limit was reached."
+    assert shown.note == "The OpenSubtitles download limit was reached."
     shown, _ = opening(State(**QUIET, waiting=2, limit_over=True))
-    assert shown.title == "2 files can go on now" and shown.now == "The download limit has reset"
+    assert shown.title == "2 files can go on now" and shown.now == "The OpenSubtitles limit has reset"
     [line] = opening(State(**QUIET, new=1, waiting=1, limit_over=True))[1]
-    assert line.text == "1 file can go on now, because the download limit has reset."
+    assert line.text == "1 file can go on now, because the OpenSubtitles limit has reset."
 
 
 @pytest.mark.parametrize("stopped, hours, said", [

@@ -140,7 +140,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         for item in reading.items({open_id}):
             opened = choosing.open_item(store, make_tmdb(), item, {}) | {"error": error, "at": at}
             return page(request, "one.html", status, item=item, opened=opened, movies=False, nothing_new=False,
-                        away=False, reason=choosing.reason(store, item), prefix="/fix", back="Fix names",
+                        away=False, reason=choosing.reason(store, item), sources=choosing.sources(store, item), prefix="/fix", back="Fix names",
                         folder_page="")
         if not (runner.names_in and batch and batch["status"] == "running"):
             seen(reading.show, reading.found, store)

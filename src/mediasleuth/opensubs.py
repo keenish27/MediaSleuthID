@@ -31,6 +31,8 @@ HOW_TO_ALLOW = ("OpenSubtitles refused the download, because your key isn't allo
                 "turn on anonymous downloads for your key on the OpenSubtitles website, or enter your username and "
                 "password in Settings.")
 DOWN = "OpenSubtitles isn't responding. Try again later."
+NO_KEY = "Enter your OpenSubtitles key in Settings."
+NO_LONGER_NEEDED = "The app can now get subtitles without an OpenSubtitles key. Press Match again."
 BUSY = "OpenSubtitles is limiting requests. Try again later."
 
 
@@ -66,7 +68,7 @@ def _own_words(response: httpx.Response, secrets: Collection[str | None]) -> str
 
 def explained(stopped: str) -> str:
     """What went wrong with the downloads, and how to fix it. `stopped` is as saved with a matching."""
-    return HOW_TO_ALLOW if stopped == LOGIN_NEEDED else stopped
+    return {LOGIN_NEEDED: HOW_TO_ALLOW, NO_KEY: NO_LONGER_NEEDED}.get(stopped, stopped)
 
 
 class QuotaReached(StopDownloads):

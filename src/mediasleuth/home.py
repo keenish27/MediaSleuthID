@@ -93,13 +93,13 @@ class State:
     unreadable: tuple[str, ...] = ()
     limit: bool = False  # the download limit stopped the files in `waiting`, and hasn't reset
     limit_over: bool = False  # it did, but it has reset
-    needs: str = ""  # login or key, if that is missing for OpenSubtitles
     key_once: str = "It’s free, and you enter it once each time the app starts."
     refused: bool = False  # OpenSubtitles didn't let the files in `waiting` download without a login
     names: str = ""  # the show from Fix names that is being matched, if it isn't Input
     whole: Whole | None = None  # how far all of the matching is
     names_waiting: NamesWaiting | None = None  # results on Fix names
     names_dir: str = ""  # the folder that is open on Fix names
+    outage: str = ""  # why a service couldn't give subtitles for the files in `waiting`
 
     @property
     def to_review(self) -> int:
@@ -203,7 +203,7 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
                       (*reviews, Action("Choose another folder", f"{choose}finished"))), Line(
             "The Finished folder can’t be opened, so nothing can move yet.", Action("Settings", "/settings"))
     if not s.has_tmdb:
-        add = Action("Add keys", "/settings/tmdb")
+        add = Action("Add key", "/settings/tmdb")
         yield Opening("Add your TMDB key", "The app needs it to look up episodes and movies.", "g",
                       "Nothing can be matched without it", s.key_once,
                       add, reviews), Line(
@@ -236,7 +236,7 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
                 "The app stopped there, because it couldn’t download any to compare with. What it had read is saved.")
         again, which = Action("Match again", "/go", True), Action("Open Review", "/review")
         if s.keys:
-            why, to = f"{'It needs' if one else 'They need'} your OpenSubtitles {s.needs or 'login'}", "/settings/opensubtitles"
+            why, to = f"{'It needs' if one else 'They need'} your OpenSubtitles login", "/settings/opensubtitles"
             yield Opening(text, saved, "c", why, "After that, match again.", Action("Open Settings", to), (which,)), Line(
                 f"{text}. {why}.", Action("Open Settings", to))
         elif s.refused:
@@ -245,12 +245,14 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
                           "enter your login in Settings. After that, match again.", Action("Open Settings", to), (which, again)), Line(
                 f"{text}. {why}.", Action("Open Settings", to))
         elif s.limit:
-            yield Opening(text, saved, "c", s.resets, "The subtitle download limit was reached.", again, (which,)), Line(
+            yield Opening(text, saved, "c", s.resets, "The OpenSubtitles download limit was reached.", again, (which,)), Line(
                 Markup("{}. {}").format(text, s.resets), replace(which, label="See which"))
         elif s.limit_over:
             text = f"{files(s.waiting)} can go on now"
-            yield Opening(text, saved, "c", "The download limit has reset", "You can press Match again now. Matching moves nothing.",
-                          again, (which,)), Line(f"{text}, because the download limit has reset.", again)
+            yield Opening(text, saved, "c", "The OpenSubtitles limit has reset", "You can press Match again now. Matching moves nothing.",
+                          again, (which,)), Line(f"{text}, because the OpenSubtitles limit has reset.", again)
+        elif s.outage:
+            yield Opening(text, saved, "c", s.outage, "Matching moves nothing.", again, (which,)), Line(f"{text}. {s.outage}", again)
         else:
             text = f"{files(s.waiting)} can go on now"
             yield Opening(text, saved, "c", f"{'It needs' if one else 'They need'} subtitles, and the app can try again",

@@ -7,7 +7,7 @@ import pytest
 
 from mediasleuth.limit import DAY_S, Reset, message, reset_of
 from mediasleuth.opensubs import OpenSubs, QuotaReached
-from mediasleuth.limit import LIMIT_REACHED
+from mediasleuth.limit import LIMIT_REACHED, LIMIT_SHOWN
 from mediasleuth.store import Store
 from test_fix_pages import fix  # noqa: F401
 from test_home import words
@@ -17,7 +17,7 @@ from test_runner import D1, FakeSource, world  # noqa: F401
 from test_web import result, site  # noqa: F401
 
 NOW = 1_798_000_020.0  # a whole minute
-OVER = "The subtitle download limit has reset. You can press Match again now."
+OVER = "The OpenSubtitles download limit has reset. You can press Match again now."
 
 
 def group(**more):
@@ -32,7 +32,7 @@ def said(saved, ended=NOW, now=NOW):
     (4 * 3600 + 600, "in 4 hours and 10 minutes"), (3600, "in 1 hour"), (60, "in 1 minute"), (1, "in 1 minute"),
     (2 * 3600 + 60, "in 2 hours and 1 minute"), (3600 - 1, "in 1 hour")])
 def test_before_the_reset_it_says_how_long(left, text):
-    assert said(group(resets_utc=NOW + left)) == f"{LIMIT_REACHED} You can match again {text}."
+    assert said(group(resets_utc=NOW + left)) == f"{LIMIT_SHOWN} You can match again {text}."
 
 
 def test_the_time_goes_down_and_then_it_has_reset():

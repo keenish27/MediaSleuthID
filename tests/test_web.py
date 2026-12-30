@@ -13,7 +13,7 @@ from mediasleuth.models import (Clue, Episode, FileClues, MatchResult, Move, Pic
                                 VideoFile)
 from mediasleuth.mover import MARKER
 from mediasleuth.opensubs import OpenSubs
-from mediasleuth.limit import LIMIT_REACHED
+from mediasleuth.limit import LIMIT_REACHED, LIMIT_SHOWN
 from mediasleuth.speech import MODEL
 from mediasleuth.web import create_app
 
@@ -185,7 +185,7 @@ def test_services_can_be_tested(site):
 def test_opensubtitles_works_with_only_a_key(site):
     site.use_input("ATLANTIC_LIGHTHOUSES_S4D1/D1_t00.mkv")
     site.post("/settings", data={"section": "keys", "tmdb_key": "T", "os_key": "K"})
-    assert "OpenSubtitles" not in site.get("/").text
+    assert "OpenSubtitles key" not in site.get("/").text
     page = site.post("/settings/test").text
     assert "OpenSubtitles accepted the key" in page and "unknown" not in page
 
@@ -208,7 +208,7 @@ def test_removing_one_key_keeps_the_others(site):
     site.enter_keys()
     page = site.post("/settings", data={"section": "keys", "test": "1", "forget": "os_key"}).text
     assert site.app.state.keys.get("os_key") is None and site.app.state.keys.get("tmdb_key") == "MARKERTMDB"
-    assert "Key removed." in page
+    assert "OpenSubtitles key removed." in page
 
 
 def test_unknown_key_name_removes_nothing(site):
@@ -401,7 +401,7 @@ def test_fetch_all_stops_at_limit_and_resumes(site):
     page = site.post("/test/fetch-all")
     site.finish()
     page = site.get(page.url.path).text
-    assert site.internet.downloaded == [1, 2] and LIMIT_REACHED in page and "S04E03" in page
+    assert site.internet.downloaded == [1, 2] and LIMIT_SHOWN in page and "S04E03" in page
     site.internet.remaining = 5
     page = site.post("/test/fetch-all")
     site.finish()

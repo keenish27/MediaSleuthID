@@ -27,6 +27,7 @@
 {% if opened.screen %}<details><summary>{{ kit.icon("chevron") }}Text on screen near the start</summary><ul class="said">{% for line in opened.screen %}<li>{{ line }}</li>{% endfor %}</ul></details>{% endif %}
 <details><summary>{{ kit.icon("chevron") }}Details</summary><dl class="more">
 {% if r.episode and not movies %}<dt>Known subtitles in common</dt><dd>{% if r.episode.short in item.row.group.missing_references %}Not compared{% else %}{{ "%.0f"|format(r.dialogue * 100) }}%{% endif %}</dd>{% endif %}
+{% if sources %}<dt>Subtitles from</dt><dd>{{ sources|join(", ") }}</dd>{% endif %}
 <dt>Next best</dt><dd>{% if r.runner_up %}{{ r.runner_up.label }}, {{ "%.0f"|format(r.runner_up_dialogue * 100) }}%{% else %}None{% endif %}</dd>
 <dt>{{ thing|capitalize }}s not compared</dt><dd>{{ item.row.group.missing_references|join(", ") or "None" }}</dd></dl></details>
 {% if prefix == "/review" and not item.row.pick and not away and not nothing_new %}<p class="acts"><button class="btn small" formaction="/review/rerun" name="only" value="{{ item.id }}">Match this file again</button></p>{% endif %}</section>

@@ -112,10 +112,10 @@ class Allowance:
             return None
         login, known, now = self._login(), self._known(), time.time()
         if not known:
-            text, low = ("Subtitle downloads left: not checked yet." if login else
-                         "You’ll see how many subtitle downloads are left after the first one."), False
+            text, low = ("OpenSubtitles downloads left: not checked yet." if login else
+                         "You’ll see how many OpenSubtitles downloads are left after the first one."), False
         elif known.over(now):
-            text, low = "Your subtitle downloads have reset.", False
+            text, low = "Your OpenSubtitles downloads have reset.", False
             if known.total:
                 text += f" You should have about {known.total}."
         else:
@@ -132,10 +132,10 @@ def _left(known: _Known, now: float) -> tuple[str, bool]:
         of = f" of {known.total}" if known.total else ""
         word = "download" if (known.total or known.left) == 1 else "downloads"
         today = " today" if known.login and age < CHECK_AGAIN_S else ""
-        text = (f"{'Only ' if low else ''}{known.left}{of} subtitle {word} left{today}, "
+        text = (f"{'Only ' if low else ''}{known.left}{of} OpenSubtitles {word} left{today}, "
                 f"{'checked' if known.login else 'as of'} {_ago(age)}.")
     else:
-        text = "No subtitle downloads left today."
+        text = "No OpenSubtitles downloads left today."
     if known.resets is None:
         return text, low
     return Markup("{} Resets {}.").format(text, moment(Reset(known.resets, known.about), now)), low

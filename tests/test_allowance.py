@@ -1,4 +1,4 @@
-"""How many subtitle downloads are left, on Home and in Settings."""
+"""How many OpenSubtitles downloads are left, on Home and in Settings."""
 
 import json
 import re
@@ -18,7 +18,7 @@ from test_web import site  # noqa: F401
 
 NOW = 1_798_000_020.0
 HOUR = 3600
-UNKNOWN = "You'll see how many subtitle downloads are left after the first one."
+UNKNOWN = "You'll see how many OpenSubtitles downloads are left after the first one."
 
 
 class World:
@@ -60,22 +60,22 @@ def test_without_a_key_there_is_nothing_to_say(world):
 def test_a_key_alone_learns_it_from_a_download_and_shows_its_age(world):
     assert world.said() == UNKNOWN and not world.left.note().can_check
     world.left.learn(98, 100, NOW + 5 * HOUR, "5 hours")
-    assert world.said() == "98 of 100 subtitle downloads left, as of 1 minute ago. Resets in 5 hours."
-    assert world.said(2 * HOUR + 600) == "98 of 100 subtitle downloads left, as of 2 hours ago. Resets in 2 hours and 50 minutes."
+    assert world.said() == "98 of 100 OpenSubtitles downloads left, as of 1 minute ago. Resets in 5 hours."
+    assert world.said(2 * HOUR + 600) == "98 of 100 OpenSubtitles downloads left, as of 2 hours ago. Resets in 2 hours and 50 minutes."
     assert not world.left.note().low and not world.left.note().can_check
 
 
 def test_after_the_reset_it_says_what_there_should_be(world):
     world.left.learn(3, 100, NOW + HOUR, None)
-    assert world.said(HOUR) == "Your subtitle downloads have reset. You should have about 100."
+    assert world.said(HOUR) == "Your OpenSubtitles downloads have reset. You should have about 100."
     assert not world.left.note().low
     world.left.learn(3, None, NOW + 2 * HOUR, None)
-    assert world.said(HOUR) == "Your subtitle downloads have reset."
+    assert world.said(HOUR) == "Your OpenSubtitles downloads have reset."
 
 
 def test_without_a_reset_time_it_names_none_and_lasts_a_day(world):
     world.left.learn(60, 100, None, None)
-    assert world.said(23 * HOUR) == "60 of 100 subtitle downloads left, as of 23 hours ago."
+    assert world.said(23 * HOUR) == "60 of 100 OpenSubtitles downloads left, as of 23 hours ago."
     assert "have reset" in world.said(HOUR)
 
 
@@ -92,18 +92,18 @@ def test_few_left_stands_out_in_words_too(world, left, total, low):
 
 def test_none_left(world):
     world.left.learn(-1, 100, NOW + HOUR, None)
-    assert world.said() == "No subtitle downloads left today. Resets in 1 hour." and world.left.note().low
+    assert world.said() == "No OpenSubtitles downloads left today. Resets in 1 hour." and world.left.note().low
 
 
 def test_one_left_without_a_total(world):
     world.left.learn(1, None, None, None)
-    assert world.said().startswith("Only 1 subtitle download left,")
+    assert world.said().startswith("Only 1 OpenSubtitles download left,")
 
 
 def test_a_reply_without_a_reset_keeps_the_known_one_until_it_has_passed(world):
     world.left.learn(98, 100, NOW + 5 * HOUR, None)
     world.left.learn(97, None, None, None)
-    assert world.said() == "97 of 100 subtitle downloads left, as of 1 minute ago. Resets in 5 hours."
+    assert world.said() == "97 of 100 OpenSubtitles downloads left, as of 1 minute ago. Resets in 5 hours."
     world.now += 6 * HOUR
     world.left.learn(99, 100, None, None)
     assert "Resets" not in world.said()
@@ -111,9 +111,9 @@ def test_a_reply_without_a_reset_keeps_the_known_one_until_it_has_passed(world):
 
 def test_with_a_login_home_asks_at_most_once_an_hour(world):
     world.login()
-    assert world.said() == "Subtitle downloads left: not checked yet." and world.left.note().can_check
+    assert world.said() == "OpenSubtitles downloads left: not checked yet." and world.left.note().can_check
     world.left.check_soon()
-    assert world.said() == "97 of 100 subtitle downloads left today, checked 1 minute ago."
+    assert world.said() == "97 of 100 OpenSubtitles downloads left today, checked 1 minute ago."
     world.now += HOUR - 1
     world.left.check_soon()
     assert world.signed_in == 1
@@ -122,7 +122,7 @@ def test_with_a_login_home_asks_at_most_once_an_hour(world):
     world.left.check_soon()
     world.left.check_soon()
     assert world.signed_in == 2  # a failure waits an hour too
-    assert world.said() == "97 of 100 subtitle downloads left, checked 1 hour ago."
+    assert world.said() == "97 of 100 OpenSubtitles downloads left, checked 1 hour ago."
 
 
 def test_a_key_alone_never_signs_in_by_itself(world):
@@ -218,14 +218,14 @@ def test_home_says_it_above_the_files(home):
     assert line(home.get("/").text) == UNKNOWN
     save(home)
     page = home.get("/").text
-    assert line(page).startswith("98 of 100 subtitle downloads left") and "Check now" not in page and "clock.js" in page
+    assert line(page).startswith("98 of 100 OpenSubtitles downloads left") and "Check now" not in page and "clock.js" in page
     assert page.index('id="new"') < page.index("98 of 100") < page.index('class="jobs"')
 
 
-def test_few_left_has_the_icon(home):
+def test_few_left_is_no_alarm(home):
     with_key(home)
     save(home, left=3)
-    assert "<svg" in re.search(r'<div class="auto left">.*?</div>', home.get("/").text, re.S)[0]
+    assert "<svg" not in re.search(r'<div class="auto left">.*?</div>', home.get("/").text, re.S)[0]
 
 
 def test_a_login_is_checked_in_the_background_and_the_page_follows(home, monkeypatch):
@@ -238,7 +238,7 @@ def test_a_login_is_checked_in_the_background_and_the_page_follows(home, monkeyp
     assert "not checked yet" in line(page) and "live.js" in page and len(waiting) == 1
     waiting[0]()
     page = home.get("/").text
-    assert line(page).startswith("20 subtitle downloads left today") and "live.js" not in page and len(waiting) == 1
+    assert line(page).startswith("20 OpenSubtitles downloads left today") and "live.js" not in page and len(waiting) == 1
     assert home.internet.downloaded == []
 
 
@@ -247,16 +247,16 @@ def test_check_now_goes_back_to_where_it_was_pressed(home):
     home.internet.remaining = 7
     for data, back in (({}, "/#new"), ({"back": "settings"}, "/settings#keys")):
         assert home.browser.post("/downloads/check", data=data, follow_redirects=False).headers["location"] == back
-    assert "7 subtitle downloads left today" in home.get("/settings").text
+    assert "7 OpenSubtitles downloads left today" in home.get("/settings").text
     assert home.stranger.post("/downloads/check").headers.get("location") != "/#new"
 
 
 def test_settings_says_it_beside_the_key(home):
-    assert "subtitle downloads" not in home.get("/settings").text
+    assert "OpenSubtitles downloads" not in home.get("/settings").text
     with_key(home)
     save(home)
     page = home.get("/settings").text
-    assert "98 of 100 subtitle downloads left" in page and "Check now" not in page
+    assert "98 of 100 OpenSubtitles downloads left" in page and "Check now" not in page
     assert "different with and without a login" in home.get("/settings/opensubtitles").text
 
 
@@ -264,4 +264,4 @@ def test_a_match_saves_the_number(home):
     with_key(home)
     home.runner._make_source().fetch(7589, EPISODE)  # as a match does
     assert json.loads(home.store.get_setting("downloads_left"))["left"] == home.internet.remaining == 19
-    assert "subtitle downloads left" in line(home.get("/").text)
+    assert "OpenSubtitles downloads left" in line(home.get("/").text)

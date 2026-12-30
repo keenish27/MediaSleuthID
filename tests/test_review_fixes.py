@@ -33,7 +33,7 @@ def test_a_key_is_removed_only_after_a_question(site, name):  # noqa: F811
         assert f"Remove the {label}?" in words(box) and "you have to enter it again" in words(box) and "Keep it" in box
         assert page.count(f'name="forget" value="{name}"') == box.count(f'name="forget" value="{name}"') == 1
         assert re.search(rf'<button type="button"[^>]*popovertarget="remove-{name}" aria-label="Remove the {label}"', page)
-    assert "Key removed." in site.post("/settings", data={"section": "keys", "service": service, "forget": name}).text
+    assert f"{label} removed." in site.post("/settings", data={"section": "keys", "service": service, "forget": name}).text
     assert site.app.state.keys.get(name) is None
 
 

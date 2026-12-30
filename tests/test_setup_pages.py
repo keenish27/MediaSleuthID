@@ -85,7 +85,7 @@ def test_working_keys_lead_to_home(site):  # noqa: F811
 def test_only_tmdb_is_enough(site):  # noqa: F811
     use_suggested(site)
     assert go(site, "/setup/keys", tmdb_key="T").headers["location"] == "/?ready=tmdb"
-    assert "You can add an OpenSubtitles key in Settings." in site.get("/?ready=tmdb").text
+    assert "The TMDB key works." in site.get("/?ready=tmdb").text
 
 
 def test_made_up_message_is_not_shown(site):  # noqa: F811
@@ -138,10 +138,10 @@ def test_setup_says_keys_are_kept_until_the_app_is_closed(site):  # noqa: F811
 
 # --- does the OpenSubtitles key need a login?
 
-def test_the_question_about_the_login_is_always_visible(site):  # noqa: F811
+def test_the_question_about_the_login_comes_with_the_optional_key(site):  # noqa: F811
     page = site.get("/setup/keys").text
     question = page.index("Can this key download without a login?")
-    assert page[:question].count("<details") == page[:question].count("</details>")
+    assert page[:question].count("<details") == page[:question].count("</details>") + 1  # only the optional key's own
     assert 'value="none"' in page and 'value="needed"' in page and "checked" not in page
 
 
@@ -272,18 +272,19 @@ def test_with_both_keys_the_main_button_finishes(site):  # noqa: F811
     use_suggested(site)
     go(site, "/setup/keys", **KEYS)
     page = site.get("/setup/keys")
-    assert "Both keys are entered" in page.text
-    assert re.search(r'<a class="btn main" href="/\?ready=both">Finish setup</a>', page.text)
+    assert "Your TMDB key is entered" in page.text and "Skip for now" not in page.text
+    assert re.search(r'<details class="sheet optkey" open>', page.text)
     assert len(re.findall(r'class="btn main"', page.text)) == 1
 
 
-def test_without_keys_the_main_button_saves(site):  # noqa: F811
+def test_the_main_button_saves_what_is_typed(site):  # noqa: F811
     use_suggested(site)
     page = site.get("/setup/keys").text
-    assert re.search(r'<button class="btn main">Save and test keys</button>', page) and "Skip for now" in page
+    assert re.search(r'<button class="btn main">Finish setup</button>', page) and "Skip for now" in page
 
 
 def test_the_keys_page_says_which_key_is_needed(site):  # noqa: F811
     page = site.get("/setup/keys").text
-    assert "TMDB is needed. OpenSubtitles is optional, but gives better matches." in page
+    assert "Add your TMDB key" in page and "OpenSubtitles key (optional)" in page
+    assert '<details class="sheet optkey">' in page
     assert "needs two sources" not in page
