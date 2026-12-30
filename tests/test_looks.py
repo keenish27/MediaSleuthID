@@ -181,6 +181,10 @@ def test_long_names_may_break_anywhere():
     assert "body{overflow-wrap:anywhere}" in (STATIC / "app.css").read_text()
 
 
+def test_no_outline_on_what_only_the_page_can_focus():
+    assert '[tabindex="-1"]:focus{outline:none}' in (STATIC / "app.css").read_text()
+
+
 @pytest.mark.parametrize("look", ["case-board", "night-shift", "paperback"])
 def test_pages_say_which_look_they_wear(site, look):  # noqa: F811
     """app.css draws the box around commands and paths differently in each."""
