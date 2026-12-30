@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from difflib import SequenceMatcher
+from functools import lru_cache
 from itertools import groupby
 
 from .models import Clue, Episode, ScreenLine
@@ -23,14 +24,24 @@ _NUMBER = re.compile(r"(?<![a-z0-9])(?:s\d+[ ._]?e\d+(?:-?e\d+)*|\d+x\d+)[a-z]?(
 _PART = re.compile(r"\s*\((part )?\d+\)\s*$", re.IGNORECASE)
 
 
+@lru_cache(maxsize=20_000)
 def _plain(text: str) -> str:
     """Lowercase letters and digits only, without accents."""
     text = unicodedata.normalize("NFKD", text)
     return "".join(c for c in text.lower() if c.isascii() and c.isalnum())
 
 
-def _similar(a: str, b: str) -> float:
-    return SequenceMatcher(None, a, b, autojunk=False).ratio() if a and b else 0.0
+def _any_similar(texts: Iterable[str], wanted: str, least: float) -> bool:
+    if not wanted:
+        return False
+    compared = SequenceMatcher(None, "", wanted, autojunk=False)
+    for text in texts:
+        if 2 * min(len(text), len(wanted)) < least * (len(text) + len(wanted)):  # too different in length
+            continue
+        compared.set_seq1(text)
+        if compared.quick_ratio() >= least and compared.ratio() >= least:
+            return True
+    return False
 
 
 def _frames(lines: Iterable[ScreenLine]) -> list[list[str]]:
@@ -46,7 +57,7 @@ def titles_shown(lines: Sequence[ScreenLine], episodes: Sequence[Episode]) -> li
     found = []
     for episode in episodes:
         title = _plain(_PART.sub("", episode.title))
-        if any(_similar(text, title) >= TITLE_SIMILARITY for text in shown):
+        if _any_similar(shown, title, TITLE_SIMILARITY):
             found.append(episode)
     return found
 
@@ -102,8 +113,9 @@ def named_episodes(name: str, episodes: Iterable[Episode]) -> list[Episode]:
     return found if len({e.code for e in found}) == len(found) else []
 
 
+@lru_cache(maxsize=50_000)
 def _same_person(a: str, b: str) -> bool:
-    if _similar(_plain(a), _plain(b)) >= NAME_SIMILARITY:
+    if _any_similar([_plain(a)], _plain(b), NAME_SIMILARITY):
         return True
     first, second = ([_plain(word) or word.lower() for word in name.split()] for name in (a, b))
     if len(first) > 1 and len(second) > 1:  # with or without a middle name
