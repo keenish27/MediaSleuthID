@@ -28,7 +28,9 @@ class NamesWaiting:
 def remember(show: ShowFolder, found: Sequence[Change], store: Store) -> None:
     """After a match."""
     last = max((one.approval for one in store.fix_sets()), default=0)
-    _save(_counted(show, found, last), store)
+    now, known = _counted(show, found, last), names_waiting(store)
+    if now or known and known.root == str(show.root):  # a show with nothing to fix doesn't end another's reminder
+        _save(now, store)
 
 
 def seen(show: ShowFolder, found: Sequence[Change], store: Store) -> None:
@@ -50,7 +52,7 @@ def names_waiting(store: Store, sets: Sequence[FixSet] | None = None) -> NamesWa
            for one in (store.fix_sets() if sets is None else sets)):
         forget(store)  # for good, or undoing the rename would bring it back
         return None
-    return known if known.root == store.get_setting("names_dir") else None
+    return known
 
 
 def _counted(show: ShowFolder, found: Sequence[Change], approval: int) -> NamesWaiting | None:

@@ -99,10 +99,18 @@ class State:
     names: str = ""  # the show from Fix names that is being matched, if it isn't Input
     whole: Whole | None = None  # how far all of the matching is
     names_waiting: NamesWaiting | None = None  # results on Fix names
+    names_dir: str = ""  # the folder that is open on Fix names
 
     @property
     def to_review(self) -> int:
         return self.sure + self.chosen + self.unsure
+
+
+def open_names(label: str, folder: str, chosen: str | None) -> Action:
+    """Fix names with this show's folder, which has to be chosen again if another is open there."""
+    if folder == chosen:
+        return Action(label, "/fix")
+    return Action(label, "/settings", True, (("section", "names"), ("folder", folder)))
 
 
 def files(n: int, word: str = "file") -> str:
@@ -257,7 +265,7 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
     if s.names_waiting:
         w, stop = s.names_waiting, Action("Stop reminding me", "/fix/quiet", True)
         answers = f"{files(w.unsure)} {'needs' if w.unsure == 1 else 'need'} your answer"
-        see = Action("See names" if w.wrong else "See files", "/fix")
+        see = open_names("See names" if w.wrong else "See files", w.root, s.names_dir)
         yield Opening(f"{files(w.wrong, 'name')} to fix" if w.wrong else answers, "Nothing is renamed until you approve it.",
                       "b", f"{w.show} is matched", f"Also, {answers}." if w.wrong and w.unsure else "", see, (stop,)), Line(
             f"{w.show} has {files(w.wrong, 'name')} to fix." if w.wrong else f"{w.show}: {answers}.", see, stop)

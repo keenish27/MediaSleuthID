@@ -42,7 +42,7 @@
 {% macro which() %}<p class="ft2 which">{% if reading %}<span>{% if group.ready %}{{ group.title }}, {{ count(reading.show.videos|length, "file") }}{% else %}{{ group.problem|said }}{% endif %} <a href="/fix/show">{{ "Wrong show or season?" if group.ready else "Choose the show and seasons" }}</a></span>{% endif %}<a href="{{ others }}">Choose another show’s folder</a></p>{% endmacro %}
 {% macro notes() %}{% if reopened and reading.found or missing_keys or reading.show.unreadable or limit or leftovers or (batch and batch.status == "running") or (n and reading.found) %}<div class="notes"><div class="w">
 {% if reopened and reading.found %}{% call msg("note") %}<p>Check your selection, then press Next again.</p>{% endcall %}{% endif %}
-{% if batch and batch.status == "running" %}{% call msg("note") %}<p><strong>The app is still matching.</strong> <a href="/batch/{{ batch.id }}?watching=1&amp;names=1">See progress</a></p>{% endcall %}{% endif %}
+{% if batch and batch.status == "running" %}{% call msg("note") %}<p><strong>The app is still matching {{ matching }}.</strong> <a href="/batch/{{ batch.id }}?watching=1{{ "&amp;names=1" if of_names }}">See progress</a></p>{% endcall %}{% endif %}
 {% if missing_keys %}{% call msg("note") %}{% for text in missing_keys %}<p>{{ text|said }}</p>{% endfor %}<p><a href="/settings">Open Settings</a>. Anything already looked up or downloaded still works without keys.</p>{% endcall %}{% endif %}
 {% if reading.show.unreadable %}{% call msg("note") %}<p><strong>Can’t read these folders or files:</strong> {{ reading.show.unreadable|join(", ") }}</p>{% endcall %}{% endif %}
 {% if limit %}{% call msg("note") %}<p>{{ limit|said }}{{ to_keys(limit) }}</p>{% endcall %}{% endif %}

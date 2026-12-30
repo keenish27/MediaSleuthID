@@ -117,6 +117,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         done = [one for one in sets if one.approval == latest and one.status == "done"]
         refused = [one for one in sets if one.approval == latest and one.status == "back" and one.reason]
         batch = store.batch(store.latest_batch_id() or 0)
+        of_names = runner.names_in
         folder = root()
         beside = f"&path={quote(str(folder.parent))}" if folder and may_open(folder.parent) else ""
         values = {"folder": folder, "others": f"/browse?use=names{beside}", "error": error, "reopened": reopened,
@@ -124,6 +125,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                   "unfinished": unfinished, "waiting": by_status["waiting"],
                   "interrupted": by_status["working"], "half": by_status["half"], "refused": refused,
                   "done": done, "temp": TEMP, "sizes": _sizes, "batch": batch, "place": _place,
+                  "of_names": of_names, "matching": of_names.name if of_names else "the files in Input",
                   "progress": _progress(sets, latest), "missing_keys": missing_keys()}
         values |= {"parts": name_parts, "reason": lambda item: choosing.reason(store, item),
                    "renamed": sorted((file for one in done for file in one.files if file.video),
@@ -188,6 +190,9 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         if not group.ready:
             return RedirectResponse("/fix" if group.problem == A_MOVIE else "/fix/show", 303)
         batch = runner.start(names_in=reading.show.root)
+        if batch and runner.names_in != reading.show.root:  # another one was running already
+            return fix_page(request, status=409, error="The app hasn’t started on this show, because it matches one thing at "
+                                                       "a time. Press Match again when it has finished.")
         return RedirectResponse(f"/batch/{batch}?watching=1&names=1", 303) if batch else after(False)
 
     def show_page(request: Request, q: str = "", show_id: int | None = None, error: str = ""):

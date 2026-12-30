@@ -3,6 +3,7 @@
 import hashlib
 import re
 import time
+from pathlib import Path
 
 import pytest
 
@@ -349,7 +350,7 @@ def test_details_show_everything_in_a_large_match(site):  # noqa: F811
 
 
 def test_details_say_which_show_has_its_names_checked(site):  # noqa: F811
-    site.store.set_setting("names_dir", "/somewhere/Night Show")
+    site.app.state.runner.names_in = Path("/somewhere/Night Show")
     batch = site.store.start_batch()
     assert "Matching Night Show" in words(site.get(f"/batch/{batch}?watching=1&names=1"))
 
@@ -662,7 +663,7 @@ def test_the_strip_leads_to_the_card(site):  # noqa: F811
 
 
 def test_names_that_are_checked_have_no_card_to_lead_to(site):  # noqa: F811
-    site.store.set_setting("names_dir", "/somewhere/Night Show")
+    site.app.state.runner.names_in = Path("/somewhere/Night Show")
     batch = site.store.start_batch()
     site.store.set_progress(batch, 0, 2, "Reading a.mkv")
     page = site.get(f"/batch/{batch}?watching=1&names=1").text

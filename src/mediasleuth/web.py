@@ -24,8 +24,8 @@ from .allowance import Allowance
 from .choosing import FILM_ICON, KEEP_A_DAY, picture, save_show, show_choices
 from .fix_pages import add_fix_pages
 from .history_pages import add_history_pages
-from .home import (Ask, Job, Matching, State, after_name, ask_of, by_need, doing_now, files as files_text, folders_of, jobs, matching_now,
-                   opening, sentence, solved, when)
+from .home import (Action, Ask, Job, Matching, State, after_name, ask_of, by_need, doing_now, files as files_text, folders_of, jobs, matching_now,
+                   open_names, opening, sentence, solved, when)
 from .keys import NEEDS_LOGIN, Keys, SavedKeys
 from .lengths import Lengths
 from .library import NotAShow, read_show
@@ -414,7 +414,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
                     sections=by_need(cards, bool(state.matching)),
                     alone=folders_of(alone, size_text, lengths.of(alone)),
                     ready=READY.get(ready, ""), working=bool(state.matching or state.moving or state.renaming),
-                    still=still, names_waiting=state.names_waiting,
+                    still=still, names_waiting=state.names_waiting, names_dir=state.names_dir, open_names=open_names,
                     downloads=allowance.note() if says_left else None,
                     checking=says_left and allowance.asking, solved=solved(found_moves, fix_sets, store.history()),
                     kept=seen_kept(found_moves, WAIT_FOR_KEPT_S), size_text=size_text)
@@ -437,7 +437,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     def being_matched(batch: dict, names: bool) -> tuple[str, list[Job]]:
         """What the running matching is about: a title if it is one thing, and a card for each show or movie."""
         if names:
-            return PurePath(store.get_setting("names_dir") or "").name, []
+            return runner.names_in.name, []
         if not store.get_setting("input_dir"):
             return "", []
         try:
@@ -537,7 +537,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             resets, opensubtitles_problem(), speech_notice(), unreadable, stopped == LIMIT_REACHED and bool(resets), stopped == LIMIT_REACHED and not resets,
             "" if not opensubtitles_problem() else "login" if keys.get("os_key") else "key", server.key_once,
             stopped == LOGIN_NEEDED and not keys.get("os_user"), of_names.name if of_names else "",
-            whole_of(batch) if latest else None, checked)
+            whole_of(batch) if latest else None, checked, store.get_setting("names_dir") or "")
 
     def why_waiting(rows: list[ReviewRow]) -> tuple[str, str]:
         """What stopped the subtitles for these files, if it can still be so. For a limit that hasn't reset yet, also when
@@ -792,8 +792,11 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         running = batch["status"] == "running"
         saved = store.results(batch_id)
         run = show_run(batch)
-        names = names or bool(run) or bool(saved and saved[0]["group"].get("names_in"))
-        if watching and not still and batch["status"] == "done" and saved:
+        matched = str(runner.names_in or "") if runs_now(batch) else saved[0]["group"].get("names_in") if saved else ""
+        names = bool(matched or names and not runs_now(batch))
+        chosen = store.get_setting("names_dir")
+        elsewhere = matched and matched != chosen
+        if watching and not still and batch["status"] == "done" and saved and not elsewhere:
             return RedirectResponse("/fix" if names else "/review", 303)
         about, cards = being_matched(batch, names) if running else ("", [])
         about = run.name if run else about
@@ -806,6 +809,8 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         now = sentence(whole.text) if whole else matching_now(batch["label"])
         return page(request, "batch.html", run=run, whole=whole, parts_of=parts_of, about=about, cards=cards, batch=batch, when=when(batch["started_at"]), running=running, still=still, names=names,
                     matching_now=after_name(now) if about else now, doing_now=doing_now(batch["label"]),
+                    elsewhere=PurePath(matched).name if elsewhere else "",
+                    back_to=open_names("Open Fix names", matched or chosen, chosen) if names else Action("Review matches", "/review"),
                     finished=watching and batch["status"] == "done" and saved,
                     entries=[] if running or watching else [_entry(e, batch) for e in saved],
                     recent=store.read_log(batch_id)[-5:])

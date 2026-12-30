@@ -1,8 +1,7 @@
 {% extends "base.html" %}
-{% from "_kit.html" import of_show, glass, strip, top, act, tab, msg, count, to_keys with context %}
+{% from "_kit.html" import of_show, glass, strip, top, act, tab, msg, count, press, to_keys with context %}
 {% set body = "matching" if running or finished else "record" %}
 {% set current = "Settings" if body == "record" else "Fix names" if names else "Home" %}
-{% set back = "/fix" if names else "/review" %}
 {% set here = "/batch/" ~ batch.id ~ "?watching=1" ~ ("&names=1" if names else "") %}
 {% set last = "Rename" if names else "Move" %}
 {% block refresh %}{% if running and not still %}{{ kit.live(5) }}{% endif %}{% endblock %}
@@ -30,8 +29,8 @@
 {% if card.say %}<p class="say1">{{ kit.name(card.say) }}</p>{% endif %}<p class="say1">{{ count(card.files|length, "file") }}</p></div>{% if parts_of(card) %}{{ parts(parts_of(card)) }}{% endif %}</li>{% endfor %}</ul>{% endif %}<div class="sheet"><p>Some files need more than their subtitles, so the app checks those in other ways too. It can finish before the bar is full, because not every file needs that.</p>{% if names %}<p>At the end the app compares all files with each other. Then Fix names shows which names look right and which look wrong.</p>{% endif %}<p>Matching carries on while the app is running and its computer is awake. Files without subtitles take a few minutes each.</p>
 <p class="auto">{% if still %}<a href="{{ here }}">Turn on auto-refresh</a>{% else %}<a href="{{ here }}&amp;still=1">Turn off auto-refresh</a>{% endif %}<span>Matching carries on either way.</span></p>{{ lines() }}</div></div>
 {% elif finished %}
-{% call strip("c", kit.steps(2, last)) %}<h1>Matching is finished</h1><p class="lead">Now say which matches are right.</p>{% endcall %}
-{% call act("Done. The matches are ready", "Nothing is renamed yet.") %}<a class="btn main" href="{{ back }}">{{ "Open Fix names" if names else "Review matches" }}</a>{% endcall %}
+{% call strip("c", kit.steps(2, last)) %}<h1>Matching is finished</h1><p class="lead">{% if elsewhere %}The names of {{ kit.name(elsewhere) }} are checked. Another show is open on Fix names now, and this button goes back to {{ kit.name(elsewhere) }}.{% else %}Now say which matches are right.{% endif %}</p>{% endcall %}
+{% call act("Done. The matches are ready", "Nothing is renamed yet.") %}{{ press(back_to, "btn main") }}{% endcall %}
 {% else %}
 {% call top({"interrupted": "Matching was interrupted", "failed": "Matching stopped because of a problem"}.get(batch.status, "Matching log")) %}
 <p class="lead">{% if batch.status == "interrupted" %}The app was closed before it finished. What it had read or downloaded is saved. To go on, press {{ "Match on Fix names" if names else "Match on Home" }}.{% elif batch.status == "failed" %}No file was changed. The last lines of the log say why.{% else %}A record of one matching. It changes nothing.{% endif %}</p>{% endcall %}

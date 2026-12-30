@@ -1,5 +1,7 @@
 """Home's reminder that names checked on Fix names wait for the user."""
 
+import re
+
 import pytest
 
 from helpers import words
@@ -99,8 +101,30 @@ def test_another_show_or_a_missing_drive(fix, home):  # noqa: F811
     away = fix.root.rename(fix.root.with_name("away"))
     assert reminds(home())
     away.rename(fix.root)
-    fix.store.set_setting("names_dir", str(fix.root.with_name("Foxtail")))
-    assert not reminds(home()) and names_waiting(fix.store) is None
+    other = fix.root.with_name("Foxtail")
+    (other / "Season 01").mkdir(parents=True)
+    fix.store.set_setting("names_dir", str(other))
+    page = home()
+    assert reminds(page) and f"{SHOW}: 2 to fix" in words(page)
+    fix.page()  # the other show's list
+    assert reminds(home())
+    back = dict(re.findall(r'<input type="hidden" name="(section|folder)" value="([^"]*)">', page))
+    assert page.count('action="/settings"') == 2 and back == {"section": "names", "folder": str(fix.root)}
+    assert fix.send("/settings", back).url.path == "/fix" and "Names to fix (2)" in words(fix.page())
+    assert 'action="/settings"' not in home()
+
+
+def test_another_show_without_wrong_names_keeps_the_reminder(fix, home):  # noqa: F811
+    fix.swap()
+    matched(fix)
+    other = fix.root.with_name("Foxtail")
+    (other / "Season 01").mkdir(parents=True)
+    (other / "Season 01" / "Foxtail S01E01.mkv").write_bytes(b"x")
+    show = read_show(other)
+    remember(show, [], fix.store)
+    assert names_waiting(fix.store).root == str(fix.root)
+    remember(read_show(fix.root), [], fix.store)
+    assert names_waiting(fix.store) is None
 
 
 def test_a_protected_show_is_not_mentioned(fix, home):  # noqa: F811

@@ -158,3 +158,52 @@ def test_files_of_input_say_the_same(site):  # noqa: F811
         assert "File 1 of 2" in words(page) and "Only if needed" in words(page)
     finally:
         runner.whole = None
+
+
+def another_show(site):  # noqa: F811
+    """The user has chosen another folder on Fix names meanwhile."""
+    root = site.data / "TV Shows" / "Foxtail"
+    (root / "Season 01").mkdir(parents=True)
+    (root / "Season 01" / "Foxtail S01E01.mkv").write_bytes(b"video")
+    site.store.set_setting("names_dir", str(root))
+    site.store.set_choice(str(root), {"tmdb_id": 7589, "show": "Foxtail", "seasons": [4]})
+    return root
+
+
+def test_it_names_the_show_being_matched_after_another_is_chosen(running):
+    another_show(running)
+    running.app.state.runner.show = None  # its files aren't listed yet
+    said = words(running.get(running.batch))
+    assert "Matching Night Show" in said and "Foxtail" not in said
+    assert "The app is still matching Night Show." in words(running.get("/fix"))
+
+
+def test_match_says_that_it_has_to_wait_for_the_other_show(running):
+    another_show(running)
+    running.enter_keys()
+    answer = running.post("/fix/match")
+    assert answer.status_code == 409 and answer.url.path == "/fix/match"
+    assert "The app hasn't started on this show" in words(answer) and "still matching Night Show." in words(answer)
+    running.app.state.runner.names_in = None  # it's Input
+    assert "The app hasn't started on this show" in words(running.post("/fix/match"))
+    page = running.get("/fix").text
+    assert "names=1" not in page and "still matching the files in Input." in words(page)
+    said = words(running.get(running.batch.replace("&names=1", "")))
+    assert "Foxtail" not in said and "Nothing is moved or changed." in said
+
+
+def test_the_end_leads_back_to_the_show_that_was_matched(running):
+    night = running.app.state.runner.names_in
+    batch = running.store.latest_batch_id()
+    running.store.save_results(batch, {"title": "x", "names_in": str(night), "stopped": None, "resets_at": None,
+                                       "missing_references": [], "downloads_left": None}, [])
+    running.store.finish_batch(batch, "done")
+    running.store.set_setting("names_dir", str(night))
+    assert running.get(running.batch).url.path == "/fix"
+    other = another_show(running)
+    page = running.get(running.batch)
+    assert page.url.path == f"/batch/{batch}" and "The names of Night Show are checked" in words(page)
+    assert running.store.get_setting("names_dir") == str(other)
+    form = dict(re.findall(r'<input type="hidden" name="(section|folder)" value="([^"]*)">', page.text))
+    assert running.post("/settings", data=form).url.path == "/fix"
+    assert running.store.get_setting("names_dir") == str(night)

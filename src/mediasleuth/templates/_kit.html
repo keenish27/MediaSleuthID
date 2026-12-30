@@ -10,6 +10,8 @@
 {% macro tab(what, progress=none, doing="", start="") %}{% if start %}{{ start }} · {% elif progress and progress[1] > 1 %}{{ [progress[0] + 1, progress[1]]|min }}/{{ progress[1] }} {% elif doing %}{{ doing }} · {% endif %}MediaSleuthID{% if what %}: {{ what }}{% endif %}{% endmacro %}
 {# What the strip says about one show or movie. The name leads to its card, if that is on the page. #}
 {% macro of_show(about, now, on_page=true) %}{% if about %}{% if on_page %}<a class="about" href="#working">{{ kit.name(about) }}</a>{% else %}<bdi class="about">{{ kit.name(about) }}</bdi>{% endif %}: {{ now }}{% else %}{{ now }}{% endif %}{% endmacro %}
+{# A link, or a button if it changes something. #}
+{% macro press(action, cls="", label="") %}{% if action.post %}<form method="post" action="{{ action.to }}">{% for name, value in action.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="{{ cls or "btn" }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ action.label }}</button></form>{% else %}<a class="{{ cls or "btn" }}" href="{{ action.to }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ action.label }}</a>{% endif %}{% endmacro %}
 {# On the picture of the card that is being matched. #}
 {% macro glass() %}<span class="glass" aria-hidden="true">{{ kit.icon("match") }}</span>{% endmacro %}
 {# kind: done, note or problem. A problem answers a button, so it takes the focus. #}
