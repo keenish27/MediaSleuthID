@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, tab, msg, still, count with context %}
+{% from "_kit.html" import strip, top, act, tab, msg, still, count, group with context %}
 {% set words = {"waiting": "Waiting", "moving": "Moving" if running else "Not finished", "copied": "Copied, not finished", "look": "Needs a look", "moved": "Moved", "failed": "Not moved", "cancelled": "Canceled", "undoing": "Undoing" if running else "Undo not finished", "undone": "Undone"} %}
 {% set icons = {"waiting": "still-to-do", "moving": "moving", "copied": "needs-a-look", "look": "needs-a-look", "moved": "moved", "failed": "not-moved", "cancelled": "canceled", "undoing": "undo", "undone": "undone"} %}
 {% set n = listed|length %}
@@ -8,7 +8,7 @@
 {% set stuck = listed|selectattr("status", "in", ("copied", "look"))|list|length %}
 {% set missed = n - done - undone %}
 {% set body = "moved" if clean else "moves" %}
-{% block refresh %}{% if running %}{{ kit.live(2) }}{% endif %}{% endblock %}
+{% block refresh %}{% if running %}{{ kit.live(2) }}{% endif %}{% if n %}{{ kit.folds() }}{% endif %}{% endblock %}
 {% macro title() %}{% if running %}Moving files{% elif not n %}Nothing has been moved yet{% elif moves.paused and (waiting or unsettled) %}Moving is paused{% elif waiting or unsettled %}Moving was interrupted{% elif done and missed %}{{ count(done, "file") }} moved, {{ missed }} didn’t{% elif done %}{{ count(done, "file") }} moved{% elif missed %}{{ count(missed, "file") }} didn’t move{% else %}{{ count(undone, "file is", "files are") }} back in Input{% endif %}{% endmacro %}
 {% block title %}{{ title() }}{% endblock %}
 {% block tab %}{% if running %}{{ tab("Moving", (done, n), "Moving") if n > 1 else "Moving · MediaSleuthID" }}{% else %}{{ super() }}{% endif %}{% endblock %}
@@ -40,12 +40,11 @@
 {% if move.status == "copied" %}<p><strong>Copied, but the original couldn’t be removed.</strong> {{ move.reason|said }}. The app compares both files completely before removing one.</p><div class="acts">{{ post("/moves/" ~ move.id ~ "/finish", "Remove the original") }}{{ post("/moves/" ~ move.id ~ "/keep-both", "Keep both") }}</div>
 {% elif move.status == "look" %}<p><strong>The app can’t tell what happened to this file.</strong> {{ move.reason|said }}. Nothing was removed. Look for it in both places:</p><p>{{ kit.path(move.source) }}</p><p>{{ kit.path(move.destination) }}</p><div class="acts">{{ post("/moves/" ~ move.id ~ "/dismiss", "I’ve looked at it") }}</div>
 {% else %}<p><strong>Not moved.</strong>{% if move.reason %} {{ move.reason|said }}.{% endif %}</p>{% endif %}</div></li>{% endfor %}</ul></div></section>{% endif %}
-<div class="w ph2">{% if rest %}<section class="sheet" aria-labelledby="files"><h2 id="files">{{ "What moved" if clean else "The other " ~ ("file" if rest|length == 1 else rest|length ~ " files") if need else count(n, "file") }}</h2>
-<table class="t2 names2"><thead><tr><th scope="col"><span class="vh">Picture</span></th><th scope="col">Old name</th><th scope="col">New name</th>{% if not clean %}<th scope="col">Status</th>{% endif %}</tr></thead><tbody>
+<div class="w ph2">{% if rest %}<section class="sheet" aria-labelledby="files">{% call group("files", "What moved" if clean else "The other " ~ ("file" if rest|length == 1 else rest|length ~ " files") if need else count(n, "file")) %}<table class="t2 names2"><thead><tr><th scope="col"><span class="vh">Picture</span></th><th scope="col">Old name</th><th scope="col">New name</th>{% if not clean %}<th scope="col">Status</th>{% endif %}</tr></thead><tbody>
 {% for move in rest %}<tr><td class="pc">{{ shot(move) }}</td><td class="fi"><span class="mo lab">Old name</span> {{ kit.name(move.source.name) }} <span class="sub">{{ kit.name(move.source.parent.name) }}</span></td><td class="ma"><span class="mo lab">New name</span> <b>{{ kit.name(move.destination.name) }}</b> <span class="sub">{{ kit.name(inside(move.destination.parent)) }}</span></td>{% if not clean %}
 <td class="hs"><span class="stt2">{{ kit.icon(icons[move.status]) }}{{ words[move.status] }}</span>{% if move.reason %} <span class="sub">{{ move.reason|said }}.</span>{% endif %}</td>{% endif %}</tr>
-{% endfor %}</tbody></table></section>{% endif %}
-{% if stayed %}<section class="sheet" aria-labelledby="stay"><h2 id="stay">Still in Input ({{ stayed|length }})</h2><table class="t2 names2"><thead><tr><th scope="col"><span class="vh">Picture</span></th><th scope="col">File</th><th scope="col">Why it stayed</th></tr></thead><tbody>
-{% for item, why in stayed %}<tr><td class="pc">{{ still("/review", item) }}</td><td class="fi">{{ kit.name(item.row.file.path.name) }} <span class="sub">{{ kit.name(item.row.file.folder) }}</span></td><td class="ma">{{ why|said }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}</div>
+{% endfor %}</tbody></table>{% endcall %}</section>{% endif %}
+{% if stayed %}<section class="sheet" aria-labelledby="stay">{% call group("stay", "Still in Input (" ~ stayed|length ~ ")") %}<table class="t2 names2"><thead><tr><th scope="col"><span class="vh">Picture</span></th><th scope="col">File</th><th scope="col">Why it stayed</th></tr></thead><tbody>
+{% for item, why in stayed %}<tr><td class="pc">{{ still("/review", item) }}</td><td class="fi">{{ kit.name(item.row.file.path.name) }} <span class="sub">{{ kit.name(item.row.file.folder) }}</span></td><td class="ma">{{ why|said }}</td></tr>{% endfor %}</tbody></table>{% endcall %}</section>{% endif %}</div>
 {% endif %}
 {% endblock %}

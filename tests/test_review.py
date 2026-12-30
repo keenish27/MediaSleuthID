@@ -103,7 +103,7 @@ def test_strong_starts_ticked_and_likely_does_not(review):
     assert review.ticked() == {ids["strong"]}
     page = review.page()
     counts = re.sub(r"<[^>]*>", "", page.split('class="counts">')[1].split("</p>")[0])
-    assert "4 files: 1 Strong, 1 Likely, 1 Unsure, 1 Needs subtitles." in counts
+    assert "1 Strong, 1 Likely, 1 Unsure, 1 Needs subtitles." in counts and ">4 files</span>" in page
     assert "because likely" in page and "Best guess: S04E03" in re.sub("<[^>]*>", "", page)
 
 

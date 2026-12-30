@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help, match_again with context %}
+{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help, match_again, group as fold with context %}
 {% set current = "Fix names" %}
 {% set body = "renamed moved" if renamed else "fixn" %}
 {% set n = reading.unmatched if reading else 0 %}
 {% set wrong, unsure, wording, probable, right = (reading.of("wrong"), reading.of("unsure"), reading.of("wording"), reading.of("probable"), reading.of("right")) if reading else ([], [], [], [], []) %}
 {% set matching_now = batch and batch.status == "running" %}
 {% set fine = (right or probable) and not (wrong or unsure or wording or n) %}
-{% block refresh %}{% if fixes.running %}{{ kit.live(2) }}{% endif %}{% endblock %}
+{% block refresh %}{% if fixes.running %}{{ kit.live(2) }}{% elif reading %}{{ kit.folds() }}{% endif %}{% endblock %}
 {% macro half_videos() %}{{ count(half|map(attribute="files")|sum(start=())|selectattr("video")|list|length, "file is", "files are") }}{% endmacro %}
 {% macro title() %}{% if fixes.running %}Renaming files{% elif interrupted %}Renaming was interrupted{% elif half %}{{ half_videos() }} only partly renamed{% elif fixes.paused and waiting %}Renaming is paused{% elif waiting %}{{ sizes(waiting) }} {{ "is" if sizes(waiting) == "1 file" else "are" }} waiting to be renamed{% elif renamed %}{{ count(renamed|length, "file") }} renamed{% elif reading %}{{ reading.show.name }}{% elif folder %}{{ folder.name }}{% else %}Fix names{% endif %}{% endmacro %}
 {% block title %}{{ title() }}{% endblock %}
@@ -19,10 +19,10 @@
 {% if fixes.paused and not fixes.running %}{% call msg("problem") %}<p><strong>{{ fixes.paused|said }}.</strong> The app hasn’t deleted any file.</p>{% endcall %}{% endif %}
 {% for one in refused if not fixes.running %}{% call msg("problem", false) %}<p><strong>{{ sizes([one]) }} {{ "wasn’t" if sizes([one]) == "1 file" else "weren’t" }} renamed.</strong> {{ one.reason|said }}.</p>{% endcall %}{% endfor %}</div></div>{% endif %}{% endmacro %}
 
-{% macro let_go(one) %}<details class="lg"><summary>{{ kit.icon("chevron") }}The folder or drive is gone for good?</summary>
+{% macro let_go(one) %}<details class="lg"><summary>{{ kit.icon("chevron") }}The folder or drive is gone for good?</summary><div class="fd">
 <p>If it can’t be connected again, the app can stop keeping track of these files, so that you can fix other names. It renames nothing, and these new names can’t be finished or undone here afterwards.</p>
 <p>You would then rename the files yourself. If a name ends in <code>{{ temp }}</code>, take that ending off too.</p>
-<p class="acts"><button type="button" class="btn danger" popovertarget="forget-{{ one.id }}">{{ kit.icon("problem") }}Stop keeping track of {{ sizes([one]) }}</button></p></details>
+<p class="acts"><button type="button" class="btn danger" popovertarget="forget-{{ one.id }}">{{ kit.icon("problem") }}Stop keeping track of {{ sizes([one]) }}</button></p></div></details>
 <div class="askdel" id="forget-{{ one.id }}" popover role="dialog" aria-labelledby="forget-{{ one.id }}-t"><form method="post" action="/fix/{{ one.id }}/forget"><h3 id="forget-{{ one.id }}-t">Stop keeping track of {{ sizes([one]) }}?</h3><p>The app can’t finish these new names or put the old ones back after that. This can’t be undone. No file is deleted.</p><div class="acts"><button type="button" class="btn" popovertarget="forget-{{ one.id }}" popovertargetaction="hide" autofocus>Keep track</button><button class="btn danger sure2">{{ kit.icon("problem") }}Stop keeping track</button></div></form></div>{% endmacro %}
 {% macro files_of(one) %}<ul class="lines">{% for file in one.files %}<li>{{ kit.icon("moved" if file.place == file.new else "needs-a-look") }}<div><strong>{{ kit.name(file.old.name) }}</strong>, new name {{ file.new.name }}<p>{{ place(file) }}</p></div></li>{% endfor %}</ul>{% endmacro %}
 
@@ -39,7 +39,7 @@
 {# One box for files that swap names, since none of them can change alone. #}
 {% macro swap(group) %}{% set n = group|length %}{% set first = group[0].item %}{% set can = not protected %}<tr class="swap{{ "" if can else " off" }}"><td class="cb">{% if can %}<label><input type="checkbox" class="all" id="swap-{{ first.id }}" name="tick" value="{{ group|map(attribute="item.id")|join(" ") }}"{% if first.ticked %} checked{% endif %}></label>{% endif %}</td><td colspan="5"><label{% if can %} for="swap-{{ first.id }}"{% endif %}><b>{{ "Swap these 2 names" if n == 2 else "Change these " ~ n ~ " names together" }}</b> <span class="sub">{{ "The files have" if n == 2 else "Each file has" }} {{ "each other’s names" if n == 2 else "another one’s name" }}, so they change together.</span>{% if can %} <span class="sub stays">Not included, {{ "both" if n == 2 else "all " ~ n }} keep their names</span>{% endif %}</label></td></tr>{% endmacro %}
 {% macro heads(third, id) %}<thead><tr><th scope="col">Include</th><th scope="col"><span class="vh">Picture</span></th><th scope="col">Current name</th><th scope="col">{{ third }}</th><th scope="col">How sure, and why {{ kit.sure_tip(number=id) }}</th><th scope="col"><span class="vh">Action</span></th></tr></thead>{% endmacro %}
-{% macro minor(id, title, changes, note, third) %}{% if changes %}<section class="sheet" aria-labelledby="{{ id }}"><h2 id="{{ id }}">{{ title }} ({{ changes|length }})</h2><p>{{ note }}</p><table class="t2 cols fixt">{{ heads(third, id) }}<tbody>{% for change in changes %}{{ row(change) }}{% endfor %}</tbody></table></section>{% endif %}{% endmacro %}
+{% macro minor(id, title, changes, note, third) %}{% if changes %}<section class="sheet" aria-labelledby="{{ id }}">{% call fold(id, title ~ " (" ~ changes|length ~ ")") %}<p>{{ note }}</p><table class="t2 cols fixt">{{ heads(third, id) }}<tbody>{% for change in changes %}{{ row(change) }}{% endfor %}</tbody></table>{% endcall %}</section>{% endif %}{% endmacro %}
 
 {% macro about() %}<p class="lead path2">{{ kit.path(folder) }}</p>{% endmacro %}
 {% macro which() %}<p class="ft2 which">{% if reading %}<span>{% if group.ready %}{{ group.title }}, {{ count(reading.show.videos|length, "file") }}{% else %}{{ group.problem|said }}{% endif %} <a href="/fix/show">{{ "Wrong show or season?" if group.ready else "Choose the show and seasons" }}</a></span>{% endif %}<a href="{{ others }}">Choose another show’s folder</a></p>{% endmacro %}
@@ -69,8 +69,8 @@
 {% elif renamed %}{% set subs = done|map(attribute="files")|sum(start=())|rejectattr("video")|list|length %}
 {% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">{{ done[0].show }}{% if subs %}. {{ count(subs, "subtitle file was", "subtitle files were") }} renamed with {{ "it" if renamed|length == 1 else "them" }}.{% endif %}</p>{% endcall %}
 {% call act("Done. " ~ count(renamed|length, "file") ~ " renamed", "You can undo this here, or later in History.") %}<form method="post" action="/history/undo-names">{% for one in done %}<input type="hidden" name="set" value="{{ one.id }}">{% endfor %}<button class="btn second">Undo this rename</button></form><a class="btn main" href="/fix">Back to {{ done[0].show }}</a>{% endcall %}
-{{ alerts() }}<div class="w ph2"><section class="sheet" aria-labelledby="names"><h2 id="names">What was renamed</h2><table class="t2 names2"><thead><tr><th scope="col"><span class="vh">Picture</span></th><th scope="col">Old name</th><th scope="col">New name</th></tr></thead><tbody>
-{% for file in renamed %}<tr><td class="pc">{% if pictured(file) %}<img src="/history/names/{{ file.id }}/picture.jpg" alt="" width="320" height="180" loading="lazy">{% else %}<span class="noart">{{ kit.icon("file") }}</span>{% endif %}</td><td class="fi"><span class="mo lab">Old name</span> {{ kit.name(file.old.name) }}</td><td class="ma"><span class="mo lab">New name</span> <b>{{ kit.name(file.new.name) }}</b></td></tr>{% endfor %}</tbody></table></section></div>
+{{ alerts() }}<div class="w ph2"><section class="sheet" aria-labelledby="names">{% call fold("names", "What was renamed") %}<table class="t2 names2"><thead><tr><th scope="col"><span class="vh">Picture</span></th><th scope="col">Old name</th><th scope="col">New name</th></tr></thead><tbody>
+{% for file in renamed %}<tr><td class="pc">{% if pictured(file) %}<img src="/history/names/{{ file.id }}/picture.jpg" alt="" width="320" height="180" loading="lazy">{% else %}<span class="noart">{{ kit.icon("file") }}</span>{% endif %}</td><td class="fi"><span class="mo lab">Old name</span> {{ kit.name(file.old.name) }}</td><td class="ma"><span class="mo lab">New name</span> <b>{{ kit.name(file.new.name) }}</b></td></tr>{% endfor %}</tbody></table>{% endcall %}</section></div>
 {% elif not folder %}
 {% call top("Fix names", "", "top-fix") %}<p class="lead">For a show that is already in your library.</p>{% endcall %}
 {% call act("Choose the show to check", "Nothing is renamed until you approve it.") %}<a class="btn main" href="/browse?use=names">Choose a show’s folder</a>{% endcall %}
@@ -99,8 +99,7 @@
 {# The Enter key presses a form's first button. #}
 <button class="vh" tabindex="-1" aria-hidden="true"{% if protected %} disabled{% endif %}>Next</button>
 {{ alerts() }}{{ notes() }}<div class="w ph2">{{ which() }}{{ again() }}
-{% if wrong %}<section class="sheet" aria-labelledby="wrong"><h2 id="wrong">Names to fix ({{ wrong|length }})</h2>
-<table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, shared, needs in linked %}<tbody{% if changes|length > 1 %} class="lk2"{% endif %}>{% if shared %}{{ swap(changes) }}{% endif %}{% for change in changes %}{{ row(change, needs.get(change.item.id, ""), shared) }}{% endfor %}</tbody>{% endfor %}</table></section>{% endif %}
+{% if wrong %}<section class="sheet" aria-labelledby="wrong">{% call fold("wrong", "Names to fix (" ~ wrong|length ~ ")") %}<table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, shared, needs in linked %}<tbody{% if changes|length > 1 %} class="lk2"{% endif %}>{% if shared %}{{ swap(changes) }}{% endif %}{% for change in changes %}{{ row(change, needs.get(change.item.id, ""), shared) }}{% endfor %}</tbody>{% endfor %}</table>{% endcall %}</section>{% endif %}
 {{ minor("unsure", "Unsure", unsure, "The app can’t tell. Choose the episode, or leave the name as it is.", "Really is") }}
 {{ minor("wording", "Right episode, written differently", wording, "Include any you want written the app’s way.", "New name") }}
 {{ likely_right() }}
@@ -115,8 +114,8 @@
 {% endblock %}
 {% set picked %}<span class="live"></span> of {{ count(wrong|length + unsure|length + wording|length, "file") }} included{% endset %}
 {% set some %}<span class="some">Include the ones that are right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
-{% macro alone_list() %}<details class="fold"{% if leftovers %} open{% endif %}><summary>{{ kit.icon("chevron") }}Left alone ({{ reading.left_alone|length }})</summary><p>Extras, specials and links. The app doesn’t change these.</p><ul>{% for path in reading.left_alone %}<li><span>{{ inside(path) }}</span></li>{% endfor %}</ul></details>{% endmacro %}
+{% macro alone_list() %}<details class="fold"{% if leftovers %} open{% endif %}><summary>{{ kit.icon("chevron") }}Left alone ({{ reading.left_alone|length }})</summary><div class="fd"><p>Extras, specials and links. The app doesn’t change these.</p><ul>{% for path in reading.left_alone %}<li><span>{{ inside(path) }}</span></li>{% endfor %}</ul></div></details>{% endmacro %}
 {% macro likely_right() %}{{ minor("probable", "Probably right", probable, "The app can’t prove these names, but it found no better answer. There’s nothing you need to do.", "Best guess") }}{% endmacro %}
-{% macro rest() %}{% if right or reading.left_alone %}<div class="sheet">{% if right %}<details class="fold"><summary>{{ kit.icon("chevron") }}Already right ({{ right|length }})</summary><ul>{% for change in right %}<li id="file-{{ change.item.id }}"><span>{{ kit.name(change.old.name) }}</span>{{ edit(change) }}</li>{% endfor %}</ul></details>{% endif %}
+{% macro rest() %}{% if right or reading.left_alone %}<div class="sheet">{% if right %}<details class="fold"><summary>{{ kit.icon("chevron") }}Already right ({{ right|length }})</summary><div class="fd"><ul>{% for change in right %}<li id="file-{{ change.item.id }}"><span>{{ kit.name(change.old.name) }}</span>{{ edit(change) }}</li>{% endfor %}</ul></div></details>{% endif %}
 {% if reading.left_alone %}{{ alone_list() }}{% endif %}</div>{% endif %}{% endmacro %}
 {% macro again() %}{% if not matching_now %}{{ match_again("/fix/match", "Matches every file here again, except where you chose the episode yourself.") }}{% endif %}{% endmacro %}

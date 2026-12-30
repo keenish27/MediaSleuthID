@@ -7,11 +7,11 @@
 {% macro key(name, label, problem="", kind="password") %}{% if name in entered and not problem %}
 <div class="have"><p>{{ kit.icon("check") }}<span><strong>{{ label }}</strong><br>{{ server.keys_kept if server.production else "Entered, until the app is closed" }}</span></p><button type="button" class="btn small danger" popovertarget="remove-{{ name }}" aria-label="Remove the {{ label }}">{{ kit.icon("problem") }}Remove</button></div>
 <div class="askdel" id="remove-{{ name }}" popover role="dialog" aria-labelledby="remove-{{ name }}-t"><h3 id="remove-{{ name }}-t">Remove the {{ label }}?</h3><p>{{ {"tmdb_key": "The app can’t match anything without it.", "os_key": "TV shows still get subtitles from Subvault. Movies, cartoons and older shows end up Unsure more often." if uses_subvault() else "Subvault is off, so the app then has no source of subtitles."}.get(name, "The app can’t sign in to OpenSubtitles without it.") }} To use it again, you have to enter it again.</p><div class="acts"><button type="button" class="btn" popovertarget="remove-{{ name }}" popovertargetaction="hide" autofocus>Keep it</button><button class="btn danger sure2" name="forget" value="{{ name }}">{{ kit.icon("problem") }}Remove {{ label.split(" ")[-1] }}</button></div></div>
-<details><summary>{{ kit.icon("chevron") }}Replace<span class="vh"> the {{ label }}</span></summary>{{ field(name, "New " ~ label, kind) }}</details>
+<details><summary>{{ kit.icon("chevron") }}Replace<span class="vh"> the {{ label }}</span></summary><div class="fd">{{ field(name, "New " ~ label, kind) }}</div></details>
 {% else %}{{ field(name, label, kind, problem) }}{% endif %}{% endmacro %}
 {# The steps beside the field. With a key there, the steps are folded away. #}
 {% macro steps(name, label, problem="") %}{% if name in entered and not problem %}{{ key(name, label) }}
-<details><summary>{{ kit.icon("chevron") }}How to get {{ "an" if label[0] == "O" else "a" }} {{ label }}</summary><ol class="how2">{{ caller() }}</ol></details>
+<details><summary>{{ kit.icon("chevron") }}How to get {{ "an" if label[0] == "O" else "a" }} {{ label }}</summary><div class="fd"><ol class="how2">{{ caller() }}</ol></div></details>
 {% else %}<div class="keycols"><div><h4>How to get one</h4><ol class="how2">{{ caller() }}</ol></div><div>{{ key(name, label, problem) }}</div></div>{% endif %}{% endmacro %}
 {% macro tmdb(problem="") %}<div class="sheet"><h3>{{ kit.icon("key") }}TMDB key {{ kit.tip("TMDB", [("TMDB", "A free database of shows and movies. The app uses it to look up titles, credits and lengths.")]) }}</h3>
 <p><b>Needed.</b> It has the titles, credits and lengths.</p>

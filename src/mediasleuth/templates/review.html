@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% from "_kit.html" import top, act, msg, still, count, to_keys, key_could_help, match_again with context %}
+{% from "_kit.html" import top, act, msg, still, count, to_keys, key_could_help, match_again, group with context %}
 {% set body = "review" ~ (" away" if away) %}
 {% block title %}Review matches{% endblock %}
+{% block refresh %}{% if sections %}{{ kit.folds() }}{% endif %}{% endblock %}
 {% block page %}
 {% if not sections and not away %}
 {% call top("Nothing to review", "", "top-empty") %}<p class="lead">When files have been matched, you approve them here.</p>{% endcall %}
@@ -16,19 +17,18 @@
 <div class="w ph2">
 {% if not away and not (batch and batch.status == "running") %}{{ match_again("/review/again", "Matches every file in your Input folder again, except where you chose the match yourself.") }}{% endif %}
 {% for section in sections %}{% set movies = section.group.kind == "movie" %}{% set folders = changes(section) %}{% set wrong = "Not movies?" if movies else "Wrong show or season?" %}
-<section class="sheet" aria-labelledby="show-{{ loop.index }}"><div class="gh2h"><h2 id="show-{{ loop.index }}">{{ section.title }}</h2>
-{% if folders|length == 1 %}<a href="/group/{{ folders[0]|urlencode }}">{{ wrong }}</a>{% elif folders %}<details class="wr"><summary>{{ kit.icon("chevron") }}{{ wrong }}</summary>{% for folder in folders %}<a href="/group/{{ folder|urlencode }}">{{ kit.name(folder) if folder else "Files not in a folder" }}</a> {% endfor %}</details>{% endif %}
-<p class="counts">{{ count(section["items"]|length, "file") }}: {% for kind, many in section.counts.items() %}<a href="#file-{{ (section["items"]|selectattr("kind", "equalto", kind)|first).id }}">{{ many }} {{ kind }}</a>{{ "" if loop.last else ", " }}{% endfor %}.</p></div>
+<section class="sheet" aria-labelledby="show-{{ loop.index }}">{% set nth = loop.index %}{% call group("show-" ~ nth, section.title, count(section["items"]|length, "file")) %}<div class="gh2h">{% if folders|length == 1 %}<a href="/group/{{ folders[0]|urlencode }}">{{ wrong }}</a>{% elif folders %}<details class="wr"><summary>{{ kit.icon("chevron") }}{{ wrong }}</summary><div class="fd">{% for folder in folders %}<a href="/group/{{ folder|urlencode }}">{{ kit.name(folder) if folder else "Files not in a folder" }}</a> {% endfor %}</div></details>{% endif %}
+<p class="counts">{% for kind, many in section.counts.items() %}<a href="#file-{{ (section["items"]|selectattr("kind", "equalto", kind)|first).id }}">{{ many }} {{ kind }}</a>{{ "" if loop.last else ", " }}{% endfor %}.</p></div>
 {% if section.counts["Needs subtitles"] and notices.get(section.title) %}{% call msg("note") %}<p><strong>Matching stopped before {{ count(section.counts["Needs subtitles"], "file was", "files were") }} settled.</strong> {{ notices.get(section.title)|said }}{{ to_keys(notices.get(section.title)) }}</p>{% endcall %}{% endif %}
 {{ key_could_help(section["items"]|selectattr("could_use_key")|list|length) }}
-<table class="t2 cols"><thead><tr><th scope="col">Include</th><th scope="col"><span class="vh">Picture</span></th><th scope="col">File</th><th scope="col">Match</th><th scope="col">How sure, and why {{ kit.sure_tip(number=loop.index) }}</th><th scope="col"><span class="vh">Action</span></th></tr></thead><tbody>
+<table class="t2 cols"><thead><tr><th scope="col">Include</th><th scope="col"><span class="vh">Picture</span></th><th scope="col">File</th><th scope="col">Match</th><th scope="col">How sure, and why {{ kit.sure_tip(number=nth) }}</th><th scope="col"><span class="vh">Action</span></th></tr></thead><tbody>
 {% for item in section["items"] %}{% set can = item.kind in ("Strong", "Likely", "Your choice") %}{% set also = same.get(item.id) %}
 <tr id="file-{{ item.id }}"{% if not can %} class="off"{% elif also %} class="same"{% endif %}><td class="cb"><input type="hidden" name="row" value="{{ item.id }}"><input type="hidden" name="seen-{{ item.id }}" value="{{ item.seen }}">{% if can %}<label><input type="checkbox" name="tick" value="{{ item.id }}"{% if item.ticked %} checked{% endif %}{% if not item.can_tick %} disabled{% endif %} aria-label="Include {{ item.row.file.path.name }} as {{ item.choice }}, {{ item.kind }}"></label>{% endif %}</td>
 <td class="pc">{{ still("/review", item) }}</td><td class="fi"><b>{{ kit.name(item.row.file.path.name) }}</b> <span class="sub">{{ kit.name(item.row.file.folder) }}</span></td>
 <td class="ma">{% if can %}{{ answer(item, movies) }}{% elif item.guesses %}Best guess: {{ answer(item, movies) }}{% else %}No guess yet{% endif %} <span class="sub{{ " stays" if can }}">Not included, stays in Input</span>{% if also %}<span class="wrong">{{ kit.icon("needs-a-look") }}<span>Also chosen for {{ also|join(", ") }}</span></span>{% endif %}</td>
 <td class="hs">{{ kit.sure(item.kind) }} <span class="why2">{{ reason(item) }}{% for note in item.notes %} {{ note }}{% endfor %}</span></td>
 <td class="ac">{% set label = "Edit match" if can else "Choose movie" if movies else "Choose episode" %}<button class="btn" formaction="/review/open" name="open" value="{{ item.id }}" aria-label="{{ label }} for {{ item.row.file.path.name }}">{{ label }}</button></td></tr>
-{% endfor %}</tbody></table></section>
+{% endfor %}</tbody></table>{% endcall %}</section>
 {% endfor %}
 </div>
 {# Last in the page, so that its number can count the boxes above it. It is shown under the header. #}

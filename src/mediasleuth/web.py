@@ -80,6 +80,7 @@ _HEADERS = {
 
 
 LIVE = '<script src="/static/live.js?'  # Kit.live writes it
+FOLDS = '<script src="/static/folds.js?'  # Kit.folds writes it
 CLOCK = '<time datetime="'  # a moment that the browser tells by its own clock
 MOST_FIELDS = 100_000  # Review sends up to three for each file, and the usual limit is 1,000
 MOST_BYTES, MOST_FROM_A_STRANGER = 20_000_000, 50_000  # a form is held in memory, so nobody may fill that
@@ -198,7 +199,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         kit = Kit(look_of(store.get_setting("look")), server.shown)
         response = templates.TemplateResponse(request, name, {"kit": kit, **values}, status_code=status)
         text = response.body.decode()
-        request.state.live = LIVE in text  # text of the user's is escaped, so only the app can write this
+        request.state.live = LIVE in text or FOLDS in text  # text of the user's is escaped, so only the app can write this
         request.state.clock = CLOCK in text
         if request.state.clock:
             text = text.replace("</head>", f"{kit.clock()}</head>", 1)

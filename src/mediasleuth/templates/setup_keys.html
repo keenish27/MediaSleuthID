@@ -10,7 +10,7 @@
 {% call act("Your TMDB key is entered" if there else "Paste your TMDB key", "Step 3 of 3") %}<a class="btn second" href="/setup/folders">Back</a>{% if not there %}<a class="btn second" href="/">Skip for now</a>{% endif %}<button class="btn main">{{ "Test again" if problems.down else "Finish setup" }}</button>{% endcall %}
 {% if problems.down %}<div class="notes"><div class="w">{% if problems.down %}{% call msg("problem", focus=not (problems.tmdb or problems.os or problems.login or problems.ask)) %}<p><strong>{{ problems.down }} {{ "aren’t" if " and " in problems.down else "isn’t" }} answering, so {{ "the keys weren’t" if " and " in problems.down else "the key wasn’t" }} tested.</strong> What you entered is kept.</p><p class="acts"><a class="btn" href="/">Continue anyway</a></p>{% endcall %}{% endif %}</div></div>{% endif %}
 <section class="setup" aria-label="Keys"><div class="w ph2">{{ keys.tmdb(problems.tmdb) }}
-<details class="sheet optkey"{% if "os_key" in entered or problems.os or problems.login or problems.ask %} open{% endif %}><summary>{{ kit.icon("chevron") }}<span><h3>OpenSubtitles key (optional)</h3><span class="who">Helps most with movies, cartoons and older shows.{% if "os_key" not in entered %} You can add it later in Settings.{% endif %}</span></span></summary>
-{{ keys.opensubtitles(problems.os, problems.login, problems.ask) }}</details>{{ keys.promise() }}</div></section>
+<details class="sheet optkey"{% if "os_key" in entered or problems.os or problems.login or problems.ask %} open{% endif %}><summary>{{ kit.icon("chevron") }}<span><h3>OpenSubtitles key (optional)</h3><span class="who">Helps most with movies, cartoons and older shows.{% if "os_key" not in entered %} You can add it later in Settings.{% endif %}</span></span></summary><div class="fd">
+{{ keys.opensubtitles(problems.os, problems.login, problems.ask) }}</div></details>{{ keys.promise() }}</div></section>
 </form>
 {% endblock %}

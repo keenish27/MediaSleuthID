@@ -295,7 +295,22 @@ td.on,td.on .fo{white-space:normal!important;min-width:0}td.on{overflow-wrap:any
 /* The key pages: how to get a key beside where it goes, and the optional key folded away */
 .keycols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 32px;align-items:start;margin-top:16px}.keycols h4{margin:0 0 6px;font:inherit;font-weight:600}.keycols .fldw{margin-top:0}
 .ph2 .sheet.optkey{padding-block:0}.optkey>summary{display:flex!important;align-items:flex-start;gap:12px;min-height:56px;padding-block:16px;color:inherit}.optkey>summary .who{display:block;margin-top:4px;color:var(--muted)}.optkey>summary .ic{flex:none;margin-top:5px}
-.ph2 .sheet.optkey[open]{padding-bottom:22px}.optkey[open] details:not([open])>summary .ic{transform:none!important}
+.ph2 .sheet.optkey[open]{padding-bottom:22px}
 @media (max-width:700px){.keycols{grid-template-columns:minmax(0,1fr)}}
 .missing{display:inline-flex;align-items:center;gap:8px}
 .optkey p:not(.have p){display:block}.optkey .have p{flex-wrap:nowrap}.sheet>.msg:has(+.t2){margin-left:0}
+/* What folds away slides open and shut, in a grid row, because not every browser can slide to a height it has to find out.
+   It stays in the page while shut: a browser doesn't count the ticks in what it leaves out. */
+details::details-content{content-visibility:visible;display:grid;grid-template-rows:0fr;visibility:hidden}
+details[open]::details-content{grid-template-rows:1fr;visibility:visible}
+@supports selector(::details-content){.fd{min-width:0;min-height:0;overflow:hidden;opacity:0}details[open]>.fd{overflow:visible;opacity:1}}
+@supports not selector(::details-content){.pickf .grp>summary{pointer-events:none}.pickf .grp>summary>.ic{display:none}}
+@media (prefers-reduced-motion:no-preference){
+details::details-content{transition:grid-template-rows .26s cubic-bezier(.3,0,.2,1),visibility .26s}
+.fd{transition:opacity .2s ease-out,overflow 0s allow-discrete}details[open]>.fd{transition:opacity .26s ease-out,overflow 0s .26s allow-discrete}
+summary>.ic,.oc .ic{transition:transform .26s cubic-bezier(.3,0,.2,1)}.hg2{transition:margin-top .26s cubic-bezier(.3,0,.2,1)}
+.still,.still *,.still *::details-content{transition:none!important}}
+.grp>summary{display:flex;align-items:center;gap:4px 12px;color:inherit}.grp>summary>.ic{flex:none;width:20px;height:20px}.grp>summary>h2{min-width:0}
+.many{color:var(--muted);margin-left:auto;white-space:nowrap}.grp>summary:hover h2{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
+.ph2 .grp h2{font-size:26px;line-height:1.2}@media (max-width:700px){.ph2 .grp h2{font-size:23px}}
+@media (min-width:701px){.grp .gh2h{display:flex;flex-flow:row-reverse wrap;justify-content:space-between}}[data-look="case-board"] .band .many{margin-left:0}

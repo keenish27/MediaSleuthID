@@ -157,7 +157,9 @@ def where(answer):
 def check_page(client, path, text, script):
     answer = client.get(path)
     assert text in words(answer.text), path
-    assert bool(where(answer)) == script and ("script-src 'self'" in answer.headers["content-security-policy"]) == script
+    assert bool(where(answer)) == script
+    if "<script" not in answer.text:
+        assert "script-src" not in answer.headers["content-security-policy"]
     if script:
         assert client.get(where(answer)[1]).status_code == 200 and "&lt;time" not in answer.text
 

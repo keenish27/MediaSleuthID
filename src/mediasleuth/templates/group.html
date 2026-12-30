@@ -33,6 +33,6 @@
 {% if show and seasons %}<h3>Which seasons of {{ show.name }}{% if show.year %} ({{ show.year }}){% endif %} could these files be from?</h3><p>Select every season that is possible. Fewer seasons give better matches.</p>
 <form method="post" id="save"><input type="hidden" name="tmdb_id" value="{{ show.id }}"><input type="hidden" name="show" value="{{ show.name }}">
 <div class="seasons">{% for season in seasons %}<label class="pickl"><input type="checkbox" name="seasons" value="{{ season.number }}"{% if season.number in picked %} checked{% endif %}><span><strong>{{ season.name }}</strong>, {{ count(season.episodes, "episode") }}</span></label>{% endfor %}</div></form>{% endif %}
-{% if episodes %}<details><summary>{{ kit.icon("chevron") }}Episodes in these seasons</summary><ul class="found">{% for e in episodes %}<li><span><b>{{ e.code }}</b> {{ e.title }}</span>{% if e.runtime_min %}<span>{{ e.runtime_min }} minutes</span>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{% if episodes %}<details><summary>{{ kit.icon("chevron") }}Episodes in these seasons</summary><div class="fd"><ul class="found">{% for e in episodes %}<li><span><b>{{ e.code }}</b> {{ e.title }}</span>{% if e.runtime_min %}<span>{{ e.runtime_min }} minutes</span>{% endif %}</li>{% endfor %}</ul></div></details>{% endif %}
 </div></div></section>{% endif %}
 {% endblock %}

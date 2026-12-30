@@ -76,6 +76,10 @@ class Kit:
         return Markup('<script src="{0}" data-seconds="{1}" defer></script>'
                       '<noscript><meta http-equiv="refresh" content="{1}"></noscript>').format(self.shared("live.js"), seconds)
 
+    def folds(self) -> Markup:
+        """For the head of a page with groups of files that fold away."""
+        return Markup('<script src="{}" defer></script>').format(self.shared("folds.js"))
+
     def clock(self) -> Markup:
         """For the head of a page that names a moment."""
         return Markup('<script src="{}" defer></script>').format(self.shared("clock.js"))
