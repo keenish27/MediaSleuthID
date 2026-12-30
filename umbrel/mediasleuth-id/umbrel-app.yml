@@ -47,14 +47,14 @@ description: >-
 
   Backups of your Umbrel hold the app's data, but not what unlocks your keys. After you restore one, enter the keys again.
 releaseNotes: >-
-  History opens faster when your videos are on a slow drive. The app asks the drive for much less, and doesn't wait for it
-  again each time you open a group.
+  Pages stay quick while the app is matching. Matching still uses up to 2 processor cores, but no longer holds up the rest
+  of the app, and your other apps go first when the processor is busy.
 
 
-  Pages no longer wait while pictures are being read from many videos.
+  Matching a show again takes less time, most of all for shows with many episodes.
 
 
-  Opening a group in History no longer draws a box around its heading.
+  Fixed: looking for subtitles by title stopped with "OpenSubtitles isn't responding". If you saw that, match the show again.
 developer: MediaSleuthID
 website: https://github.com/keenish27/MediaSleuthID
 dependencies: []
