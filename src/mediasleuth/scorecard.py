@@ -16,12 +16,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from .downloads import FREE, KEYED, no_others_key, none_key
 from .matching import StopDownloads, match_with_downloads, solve
 from .media import read_clues
 from .models import FileClues, MatchResult, VideoFile
 from .picture import read_screen
-from .runner import (Group, all_episodes, build_groups, chosen_episodes, no_others_key, none_key,
-                     read_free_clues)
+from .runner import (Group, all_episodes, build_groups, chosen_episodes, read_free_clues)
 from .scan import InputUnavailable, scan_input
 from .screen import credits_fit
 from .speech import MODEL, read_speech
@@ -138,7 +138,7 @@ def run(store: Store, tmdb: Tmdb, key_path: Path, folder: str, seasons: tuple[in
         if versions:
             replayed[episode.code] += 1
             return versions[0]
-        if store.get_cached(known_none(group.tmdb_id, episode.code), 10**12) is None:
+        if not any(store.get_cached(known_none(group.tmdb_id, episode.code, service), 10**12) for service in (FREE, KEYED)):
             not_saved.append(episode.code)
             raise StopDownloads
         return None
@@ -156,7 +156,7 @@ def run(store: Store, tmdb: Tmdb, key_path: Path, folder: str, seasons: tuple[in
     return Report(
         score(scored, key), score([after[k] for k in key], key) if after else None,
         [(names[r.file_key], key[r.file_key], r, after.get(r.file_key)) for r in scored],
-        left_out, outcome.downloaded, "".join(not_saved), score(again, key),
+        left_out, outcome.downloaded, "".join(not_saved[:1]), score(again, key),
         [(names[r.file_key], key[r.file_key], r) for r in again])
 
 

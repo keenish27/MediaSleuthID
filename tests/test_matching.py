@@ -634,7 +634,9 @@ def test_the_shows_own_name_backs_up_nothing():
 
 def test_a_title_on_subtitles_that_do_not_match_backs_up_nothing():
     held = [Reference(talk(9), "Show The Lost Harbor"), Reference(talk(1), "Show.S01E01")]
-    assert one(clues(talk(1)), TITLED, {"S01E01": held}).likely
+    found = one(clues(talk(1)), TITLED, {"S01E01": held})
+    assert not found.strong and not found.likely
+    assert found.reason == "The subtitles listed for S01E01 don't agree with each other"
 
 
 def test_a_clear_summary_backs_up_subtitles():
@@ -853,3 +855,52 @@ def test_disagreement_names_each_kind_of_clue_once():
 def test_credits_that_only_narrow_it_down_are_the_reason():
     [result] = solve({"a": seen(*by(6), spoken=talk(99))}, credited(), {}, SHOW)
     assert not (result.strong or result.likely) and result.reason == CREDITS_NARROW
+
+
+# --- versions that contradict each other
+
+PLAIN = [Episode(1, n, "", "", None) for n in range(1, 5)]
+FIRST, SECOND = Reference(talk(1), "Release A"), Reference(another(1), "Release B")
+
+
+def matched(files, listed, confirm, **options):
+    return match_with_downloads({name: clues(talk(n)) for name, n in files.items()}, PLAIN, listed, lambda episode: None,
+                                True, fetch_other=lambda episode: None, confirm=confirm, **options)
+
+
+def test_a_lone_match_is_confirmed_by_another_version():
+    asked = []
+    found = matched({"a": 1}, {"S01E01": [FIRST]}, lambda episode: asked.append(episode.code) or SECOND)
+    assert asked == ["S01E01"] and found.results[0].strong
+
+
+def test_a_lone_match_stays_likely_when_there_is_no_other_version():
+    asked = []
+    found = matched({"a": 1}, {"S01E01": [FIRST]}, lambda episode: asked.append(episode.code))
+    assert asked == ["S01E01"] and found.results[0].likely
+
+
+def test_a_version_of_another_episode_takes_the_likely_match_back():
+    [found] = matched({"a": 1}, {"S01E02": [FIRST]}, lambda episode: Reference(talk(2), "Release B")).results
+    assert not found.strong and not found.likely
+    assert found.reason == "The subtitles listed for S01E02 don't agree with each other"
+
+
+def test_a_release_with_two_episodes_swapped_decides_nothing():
+    listed = {"S01E01": [Reference(talk(2), "A")], "S01E02": [Reference(talk(1), "A")]}
+    other = {"S01E01": Reference(talk(1), "B"), "S01E02": Reference(talk(2), "B")}
+    found = matched({"a": 1, "b": 2}, listed, lambda episode: other[episode.code]).results
+    assert not any(r.strong or r.likely for r in found)
+
+
+def test_a_stray_version_is_set_aside_when_the_others_agree_on_its_real_episode():
+    listed = {"S01E02": [Reference(talk(1), "A"), Reference(talk(2), "B")], "S01E01": [FIRST, SECOND]}
+    found = matched({"a": 1}, listed, lambda episode: None)
+    assert found.results[0].strong and found.results[0].episode.number == 1
+    assert found.misfiled == {"S01E02"}
+
+
+def test_a_short_piece_contradicts_nothing():
+    piece = Reference("\n\n".join(talk(3).split("\n\n")[:20]), "Foreign lines")
+    [found] = matched({"a": 1}, {"S01E01": [FIRST]}, lambda episode: piece).results
+    assert found.likely and found.episode.number == 1

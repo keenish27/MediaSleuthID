@@ -13,7 +13,7 @@ from mediasleuth.models import (Clue, Episode, FileClues, MatchResult, Move, Pic
                                 VideoFile)
 from mediasleuth.mover import MARKER
 from mediasleuth.opensubs import OpenSubs
-from mediasleuth.runner import LIMIT_REACHED
+from mediasleuth.limit import LIMIT_REACHED
 from mediasleuth.speech import MODEL
 from mediasleuth.web import create_app
 

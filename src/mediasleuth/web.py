@@ -54,6 +54,7 @@ from .server import Server, host_allowed
 from .setup_pages import add_setup_pages
 from .speech import MODEL, NO_MODEL, has_model, read_speech
 from .store import OPEN_FIXES, OPEN_MOVES, Store
+from .subvault import Subvault
 from .tmdb import NO_KEY, ServiceError, Tmdb
 
 KEEP = "max-age=31536000, immutable"  # for fixed files, whose address changes with them
@@ -149,7 +150,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
 
     def opensubtitles_problem() -> str:
         if not keys.get("os_key"):
-            return NO_OS_KEY
+            return ""
         if bool(keys.get("os_user")) != bool(keys.get("os_password")):
             return HALF_LOGIN
         return LOGIN_FIRST if keys.os_login == NEEDS_LOGIN and not keys.get("os_user") else ""
@@ -168,7 +169,8 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     model_folder = server.model or data_dir / "models" / MODEL
     busy = threading.Lock()  # a batch and moves never run together
     runner = runner or Runner(store, make_tmdb, make_source,
-                              read_speech=lambda path: read_speech(path, model_folder), busy=busy)
+                              read_speech=lambda path: read_speech(path, model_folder), busy=busy,
+                              make_free=lambda: Subvault(make_tmdb().tvdb_id, http), has_key=lambda: bool(keys.get("os_key")))
     moves = Moves(store, data_dir, busy)
     moves.settle()
     fixes = Renamer(store, data_dir, busy)

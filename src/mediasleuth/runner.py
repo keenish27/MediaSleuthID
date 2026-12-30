@@ -8,14 +8,14 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePath
 
+from .downloads import Downloads
 from .fixes import show_changes
 from .jobs import unexpected
 from .library import NotAShow, ShowFolder, guess_show, looks_like_a_movie, names_fit, read_show
-from .limit import LIMIT_REACHED, Reset, forget, learn
 from .matching import (MAX_TRIES_PER_FILE, WAITING, StopDownloads, last_cue_seconds,
                        match_with_downloads, solve, verdict)
 from .media import read_clues as read_video_clues
-from .models import (Episode, FileClues, MatchResult, NoUsableSubtitles, Reference,
+from .models import (Episode, FileClues, MatchResult, Reference,
                      SubtitleSource, Title, VideoFile)
 from .movie_run import match_movies
 from .names import parse_folder_name
@@ -33,7 +33,6 @@ from .tmdb import ServiceError, Tmdb
 
 CUT_DIFFERENCE = 0.25
 A_MOVIE = "This looks like a movie, and Fix names is only for TV shows. If it is a show, choose it and its seasons."
-ASK_AGAIN_S = 7 * 86400  # before asking again about an episode without usable subtitles
 EXTRA_WAIT_S = 60  # after the limit resets, in case the clocks differ
 CHECK_EVERY_S = 60
 
@@ -175,80 +174,6 @@ def _identify(folder: str, store: Store, tmdb: Tmdb
         f"Looks like {show['name']}, but the season isn't clear. Choose the season.")
 
 
-def none_key(tmdb_id: int, code: str) -> str:
-    return f"no-subtitles-by-title:{tmdb_id}:{code}"
-
-
-def no_others_key(tmdb_id: int, code: str) -> str:
-    return f"no-other-subtitles-by-title:{tmdb_id}:{code}"
-
-
-@dataclass
-class _Downloads:
-    """One batch's subtitle source: logs in on first use, and stays stopped once stopped."""
-
-    make_source: Callable[[], SubtitleSource]
-    store: Store
-    log: Callable[[str], None]
-    source: SubtitleSource | None = None
-    stopped: str | None = None
-    resets_at: str | None = None
-    resets_utc: float | None = None  # only if the exact moment is known
-    resets: Reset = Reset()
-
-    def _remember_none(self, tmdb_id: int, episode: Title, another: bool) -> None:
-        key = no_others_key if another else none_key
-        self.store.set_cached(key(tmdb_id, episode.code), {"none": True})
-
-    def unavailable(self, tmdb_id: int, episodes: Sequence[Title], another: bool = False) -> set[str]:
-        """Episodes recently found to have no usable subtitles, or with `another`, none that aren't saved already."""
-        key = no_others_key if another else none_key
-        return {e.code for e in episodes if self.store.get_cached(key(tmdb_id, e.code), ASK_AGAIN_S)}
-
-    def fetch(self, tmdb_id: int, episode: Title, another: bool = False,
-              named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
-        """The episode's subtitles, or with `another`, a version that isn't saved yet.
-
-        `named` gives the codes of the episodes that a release's name says it is.
-        """
-        if self.stopped:
-            raise StopDownloads
-        try:
-            if self.source is None:
-                self.source = self.make_source()
-            saved = {r.release for r in self.store.get_references(tmdb_id, episode.code)} if another else set()
-            if named:  # it can also be saved under another number
-                saved |= {release for release in self.store.saved_releases(tmdb_id) if episode.code in named(release)}
-            reference = self.source.fetch(tmdb_id, episode, saved, named)
-        except ServiceError as error:
-            self.stopped = str(error)
-            self.log(self.stopped)
-            raise StopDownloads from None
-        except StopDownloads as stop:
-            self.stopped = LIMIT_REACHED
-            self.resets_at = getattr(stop, "reset_time", None)
-            self.resets = learn(self.store, getattr(stop, "resets_utc", None), self.resets_at)
-            self.resets_utc = None if self.resets.about else self.resets.at
-            when = (f"It resets in {self.resets_at}." if self.resets_at else "Try again tomorrow." if self.resets.at is None else
-                    f"It resets at {time.strftime('%Y-%m-%d %H:%M', time.localtime(self.resets.at))}.")
-            self.log(f"{LIMIT_REACHED} {when}")
-            raise
-        except NoUsableSubtitles:  # a problem with this episode, so the rest carry on
-            self._remember_none(tmdb_id, episode, another)
-            self.log(f"{episode.short}: the subtitle files found couldn't be used")
-            return None
-        if reference is None:
-            self._remember_none(tmdb_id, episode, another)
-            self.log(f"No {'other ' if another else ''}subtitles exist for {episode.short}")
-            return None
-        forget(self.store)
-        self.store.save_reference(tmdb_id, episode.code, reference.srt, reference.release)
-        left = "" if self.source.remaining is None else f", {self.source.remaining} downloads left"
-        release = " ".join(reference.release.split()) or "unnamed release"
-        self.log(f"Downloaded subtitles for {episode.short}: {release}{left}")
-        return reference
-
-
 def chosen_episodes(group: Group, tmdb: Tmdb) -> list[Episode]:
     episodes = [e for season in group.seasons for e in tmdb.episodes(group.tmdb_id, season)]
     if not episodes:
@@ -294,15 +219,18 @@ class Runner:
                  make_source: Callable[[], SubtitleSource], read_clues=read_video_clues,
                  find_growing=find_growing_files, read_screen=read_video_screen,
                  read_speech: Callable[[Path], str] | None = None,
-                 busy: threading.Lock | None = None):
-        """make_source returns a source that is logged in and ready to fetch.
+                 busy: threading.Lock | None = None,
+                 make_free: Callable[[], SubtitleSource] | None = None, has_key: Callable[[], bool] = lambda: True):
+        """make_source returns a source that is logged in and ready to fetch. It is asked only if has_key says so.
+
+        make_free returns the one that needs no key. It is asked first.
 
         read_speech returns SRT text; None means speech is never read.
         busy is shared with moves, so files never move while a batch reads them.
         """
         self._store = store
         self._make_tmdb = make_tmdb
-        self._make_source = make_source
+        self._make_source, self._make_free, self._has_key = make_source, make_free, has_key
         self._read_clues = timed(store, "subtitles", read_clues)
         self._find_growing = find_growing
         self._read_screen = timed(store, "screen", read_screen)
@@ -457,13 +385,13 @@ class Runner:
             else:
                 log(f"Skipped {group.title}: {group.problem}")
 
-        downloads = _Downloads(self._make_source, self._store, log)
+        downloads = Downloads(self._make_free, self._make_source, self._has_key(), self._store, log)
         try:
             self._work_through(batch_id, groups, tmdb, downloads, log, fetch_all, only)
         finally:
             self._resets_utc = downloads.resets_utc or self._resets_utc
 
-    def _work_through(self, batch_id: int, groups: list[Group], tmdb: Tmdb, downloads: _Downloads,
+    def _work_through(self, batch_id: int, groups: list[Group], tmdb: Tmdb, downloads: Downloads,
                       log, fetch_all: bool, only: Collection[str] | None) -> None:
         if fetch_all:
             self._fetch_all(batch_id, [g for g in groups if g.kind == "tv"], tmdb, downloads, log)
@@ -518,7 +446,7 @@ class Runner:
         return clues
 
     def _match(self, batch_id: int, group: Group, clues: dict[str, FileClues], tmdb: Tmdb,
-               downloads: _Downloads, log, only: Collection[str] | None) -> None:
+               downloads: Downloads, log, only: Collection[str] | None) -> None:
         def save(missing: list[str], results: list[MatchResult]) -> None:
             pairs = [(f, r) for f, r in zip(group.files, results) if only is None or f.key in only]
             self._save(batch_id, replace(group, files=tuple(f for f, _ in pairs)), missing, downloads,
@@ -563,7 +491,8 @@ class Runner:
                                        downloads.unavailable(group.tmdb_id, episodes),
                                        group.show, whole_show,
                                        lambda episode: fetch(episode, another=True),
-                                       downloads.unavailable(group.tmdb_id, episodes, another=True))
+                                       downloads.unavailable(group.tmdb_id, episodes, another=True),
+                                       (lambda episode: downloads.confirm(group.tmdb_id, episode, named)) if self._make_free else None)
         self._store.set_progress(batch_id, len(group.files), len(group.files), "Comparing clues")
         for code in sorted(outcome.misfiled):
             log(f"{code}: some subtitles listed for it seem to belong to another episode, so they "
@@ -608,7 +537,7 @@ class Runner:
         return {change.old for change in found if change.kept}
 
     def _match_movies(self, batch_id: int, group: Group, clues: dict[str, FileClues], tmdb: Tmdb,
-                      downloads: _Downloads, log, only: Collection[str] | None) -> None:
+                      downloads: Downloads, log, only: Collection[str] | None) -> None:
         found = match_movies(
             group.files, clues, tmdb, self._store, downloads, self._read_screen,
             self._read_speech if self._store.is_on("use_speech") else None,
@@ -622,7 +551,7 @@ class Runner:
                                     [one.file], [one.result])
 
     def _fetch_all(self, batch_id: int, groups: list[Group], tmdb: Tmdb,
-                   downloads: _Downloads, log) -> None:
+                   downloads: Downloads, log) -> None:
         for group in groups:
             try:
                 episodes, named = chosen_episodes(group, tmdb), _namer(all_episodes(group, tmdb))
@@ -633,21 +562,21 @@ class Runner:
                     for reference in versions for code in named(reference.release) or [own]}
             wanted = [e for e in episodes if e.code not in have]
             log(f"{group.title}: {len(wanted)} episodes still need subtitles")
-            try:
-                for number, episode in enumerate(wanted):
-                    self._store.set_progress(batch_id, number, len(wanted),
-                                             f"Downloading subtitles for {episode.code}")
-                    if episode.code in have:  # in the same file as an earlier one
-                        continue
+            for number, episode in enumerate(wanted):
+                self._store.set_progress(batch_id, number, len(wanted), f"Downloading subtitles for {episode.code}")
+                if episode.code in have:  # in the same file as an earlier one
+                    continue
+                try:
                     reference = downloads.fetch(group.tmdb_id, episode, named=named)
-                    if reference is not None:
-                        found = named(reference.release) or [episode.code]
-                        have.update(found)
-                        if found == [episode.code]:
-                            _warn_about_cut(episode, reference.srt, log)
+                except StopDownloads:
+                    continue
+                if reference is not None:
+                    found = named(reference.release) or [episode.code]
+                    have.update(found)
+                    if found == [episode.code]:
+                        _warn_about_cut(episode, reference.srt, log)
+            if not downloads.stopped:
                 self._store.set_progress(batch_id, len(wanted), len(wanted), "Downloads finished")
-            except StopDownloads:
-                pass
             self._save(batch_id, group, [e.code for e in wanted if e.code not in have], downloads, [])
 
     def _saved_references(self, group: Group, episodes: list[Episode]
@@ -656,7 +585,7 @@ class Runner:
                  for e in episodes}
         return {code: versions for code, versions in saved.items() if versions}
 
-    def _save(self, batch_id: int, group: Group, missing: list[str], downloads: _Downloads,
+    def _save(self, batch_id: int, group: Group, missing: list[str], downloads: Downloads,
               results: list[MatchResult]) -> None:
         details = _details(group, missing, downloads)
         self._store.save_results(batch_id, details, results)
@@ -669,11 +598,11 @@ def _namer(whole_show: Iterable[Episode]) -> Callable[[str], list[str]]:
     return lambda release: [e.code for e in named_episodes(release, regular)]
 
 
-def _details(group: Group, missing: list[str], downloads: _Downloads) -> dict:
+def _details(group: Group, missing: list[str], downloads: Downloads) -> dict:
     return {"title": group.title, "missing_references": missing,
             "resets_at": downloads.resets_at, "resets_utc": downloads.resets.at,
             "resets_about": downloads.resets.about, "stopped": downloads.stopped,
-            "downloads_left": downloads.source.remaining if downloads.source else None,
+            "downloads_left": downloads.left, "wants_key": downloads.wants_key,
             "tmdb_id": group.tmdb_id, "show": group.show, "seasons": list(group.seasons),
             "folders": list(group.folders), "names_in": group.names_in, "kind": group.kind}
 

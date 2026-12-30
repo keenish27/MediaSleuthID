@@ -7,7 +7,7 @@ import pytest
 
 from mediasleuth.limit import DAY_S, Reset, message, reset_of
 from mediasleuth.opensubs import OpenSubs, QuotaReached
-from mediasleuth.runner import LIMIT_REACHED
+from mediasleuth.limit import LIMIT_REACHED
 from mediasleuth.store import Store
 from test_fix_pages import fix  # noqa: F401
 from test_home import words

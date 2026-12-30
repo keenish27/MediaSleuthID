@@ -8,7 +8,7 @@ import pytest
 from helpers import another, summary, talk
 from mediasleuth.fixes import show_changes
 from mediasleuth.library import read_show
-from mediasleuth.matching import NOTHING_COMPARED, Outcome
+from mediasleuth.matching import WAITING, NOTHING_COMPARED, Outcome
 from mediasleuth.models import (Credit, Episode, FileClues, MatchResult, NoUsableSubtitles, Pick, Reference,
                                 ScreenLine, VideoFile)
 from mediasleuth.names_waiting import names_waiting
@@ -1174,3 +1174,51 @@ def test_a_folder_that_is_not_a_show_fails_with_the_reason(world):
     batch = world.go(names_in=root.parent)
     assert world.store.batch(batch)["status"] == "failed"
     assert "holds shows" in world.log(batch)
+
+
+# --- two services
+
+class NoneFor(FakeSource):
+    """Has nothing for some episodes."""
+
+    def __init__(self, *numbers, **options):
+        super().__init__(**options)
+        self.numbers = numbers
+
+    def fetch(self, tmdb_id, episode, skip=(), named=None):
+        return None if episode.number in self.numbers else super().fetch(tmdb_id, episode, skip, named)
+
+
+def with_free(world, free, key=True):
+    runner = Runner(world.store, lambda: world.tmdb, world.make_source, world.read_clues, lambda files: world.growing,
+                    world.read_screen, world.read_speech, make_free=lambda: free, has_key=lambda: key)
+    batch = world.store.start_batch()
+    runner.run(batch)
+    return batch
+
+
+def test_a_show_matches_without_a_key(world):
+    world.add(f"{D1}/a.mkv", 1)
+    world.add(f"{D1}/b.mkv", 2)
+    with_free(world, FakeSource(), key=False)
+    assert world.logins == 0
+    assert [r.result.strong for r in world.store.review_rows()] == [True, True]
+
+
+def test_the_limit_of_one_service_does_not_stop_the_files_the_other_can_settle(world):
+    world.tmdb = FakeTmdb(overviews=False)
+    world.source = FakeSource(limit=0)
+    world.add(f"{D1}/a.mkv", 1)
+    world.add(f"{D1}/b.mkv", 3)
+    with_free(world, NoneFor(1))
+    found = {r.file.path.name: r.result for r in world.store.review_rows()}
+    assert found["b.mkv"].episode.number == 3 and found["b.mkv"].reason != WAITING
+    assert found["a.mkv"].reason == WAITING
+
+
+def test_without_a_key_a_file_ends_unsure_and_notes_that_one_could_help(world):
+    world.tmdb = FakeTmdb(overviews=False)
+    world.add(f"{D1}/a.mkv", 1)
+    with_free(world, NoneFor(*range(1, 16)), key=False)
+    [row] = world.store.review_rows()
+    assert row.result.reason != WAITING and not row.result.strong and row.group["wants_key"] and not row.group["stopped"]

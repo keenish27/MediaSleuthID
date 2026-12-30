@@ -84,6 +84,10 @@ class Tmdb:
                         e.get("runtime") or None, _credits(e.get("crew") or []))
                 for e in self._get(f"/tv/{tmdb_id}/season/{season}", {}).get("episodes", [])]
 
+    def tvdb_id(self, tmdb_id: int) -> int | None:
+        """The show's number at TheTVDB, which other services know it by."""
+        return self._get(f"/tv/{tmdb_id}/external_ids", {}).get("tvdb_id") or None
+
     def search_movie(self, query: str, year: str | None = None) -> list[dict]:
         """The likeliest first; with `year`, those from about then."""
         return self._search_movies(query, year)[:MOST_FOUND]
