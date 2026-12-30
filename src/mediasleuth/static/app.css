@@ -281,3 +281,8 @@ td.on,td.on .fo{white-space:normal!important;min-width:0}td.on{overflow-wrap:any
 @media (max-width:700px){.named .slim .art{display:none}.named .slim .say h1{max-width:none!important;min-height:0!important}.pickf>.bar .now1{flex:0 0 auto}.t-names .lk2 td{background:none}.t-names .lk2 tr{background:var(--pair)}.t-names .lk2+.lk2 td{background:none!important}.t-names .lk2+.lk2 tr{background:color-mix(in srgb,var(--pair) 55%,transparent)}}
 @media (min-width:1041px){[data-look="night-shift"] .slim.b-c .art{width:min(50%,760px)}}
 .lgs .lk{display:flex;gap:10px}.lgs .lk a{justify-content:center}
+.pickf input.all:checked{counter-increment:none}.t2 .lk2:has(input.all:checked) tr:not(.swap){counter-increment:in}
+.t2 .lk2:has(input.all:not(:checked)) td{color:var(--muted)}.t2 .swap label{cursor:pointer}.t2 .swap td label{display:block}.t2 .swap .cb label{display:inline-flex}.t2 .swap+tr>td{border-top:0}
+.sheet>.fold:first-child{border-top:0}
+@media (max-width:900px){.t2 .swap td+td{grid-column:2/-1}.t2 .swap td.cb{grid-row:1}.t2 .swap+tr{border-top:0;padding-top:4px}}
+@media (max-width:700px){.ph2 .which{flex-direction:column;align-items:flex-start;gap:0}.which span{display:grid;justify-items:start}.which span a{margin-left:0}}

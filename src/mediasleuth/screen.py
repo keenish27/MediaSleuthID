@@ -35,8 +35,8 @@ def _frames(lines: Iterable[ScreenLine]) -> list[list[str]]:
     return [[line.text for line in frame] for _, frame in groupby(lines, key=lambda x: x.at_s)]
 
 
-def title_clue(lines: Sequence[ScreenLine], episodes: list[Episode], show: str) -> Clue | None:
-    """The one episode whose full title is on screen, on one line or two."""
+def titles_shown(lines: Sequence[ScreenLine], episodes: Sequence[Episode]) -> list[Episode]:
+    """Episodes whose full title is on screen, on one line or two."""
     shown = set()
     for frame in _frames(lines):
         shown.update(_plain(text) for text in frame)
@@ -46,6 +46,12 @@ def title_clue(lines: Sequence[ScreenLine], episodes: list[Episode], show: str) 
         title = _plain(_PART.sub("", episode.title))
         if any(_similar(text, title) >= TITLE_SIMILARITY for text in shown):
             found.append(episode)
+    return found
+
+
+def title_clue(lines: Sequence[ScreenLine], episodes: list[Episode], show: str) -> Clue | None:
+    """The one episode whose full title is on screen."""
+    found = titles_shown(lines, episodes)
     if len(found) != 1:
         return None
     title = _PART.sub("", found[0].title)

@@ -211,7 +211,7 @@ def test_home_lists_what_needs_attention(review):
     review.add("sure.mkv")
     review.add("odd.mkv", E2, "unsure")
     page = review.page("/")
-    assert "2 files are ready to review" in page and "The other one needs your eye." in page and "1 Unsure" in page
+    assert "2 files are ready to review" in page and "The other one needs your answer." in page and "1 Unsure" in page
 
 
 # --- checking the names

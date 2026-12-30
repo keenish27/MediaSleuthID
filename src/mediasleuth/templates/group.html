@@ -25,7 +25,7 @@
 <form method="post"><input type="hidden" name="kind" value="movie"><button class="btn">{{ kit.icon("file") }}These are movies</button></form></div>
 {% if movies.above %}<p class="hint">To mark everything in {{ kit.path(movies.above) }} at once, open <a href="/group/{{ movies.above|urlencode }}">that folder</a>.</p>{% endif %}
 {% endif %}</div></div></section>{% endif %}
-{% if not movies_only %}<section class="set" id="show" aria-labelledby="which"><div class="w"><div class="sheet"><h2 id="which">Which show is it?</h2>
+{% if not movies_only %}<section class="set" id="show" aria-labelledby="which"><div class="w"><div class="sheet"><h2 id="which">Show and seasons</h2>
 <form method="get" class="find"><p class="fldw"><label for="q">Show</label><input class="fld" id="q" type="search" name="q" value="{{ q }}"></p><button class="btn">Search</button></form>
 {% if shows|length > 1 %}<h3>Found</h3><ul class="found">
 {% for found in shows %}{% set on = show and found.id == show.id %}<li{% if on %} class="on"{% endif %}><span>{{ found.name }}{% if found.year %} ({{ found.year }}){% endif %}</span>{% if on %}<strong>{{ kit.icon("check") }}Chosen</strong>{% else %}<a href="?q={{ q|urlencode }}&amp;show={{ found.id }}#show" aria-label="Choose {{ found.name }}{% if found.year %} ({{ found.year }}){% endif %}">Choose</a>{% endif %}</li>{% endfor %}</ul>

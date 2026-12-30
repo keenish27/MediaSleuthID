@@ -271,7 +271,7 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
             f"{w.show} has {files(w.wrong, 'name')} to fix." if w.wrong else f"{w.show}: {answers}.", see, stop)
     if not s.away:
         yield Opening("No new files", "Put a folder for each disc in the Input folder, or add your movies.", "e",
-                      "All quiet", "Press Refresh after you add files.", Action("Refresh", "/"),
+                      "No files are waiting", "Press Refresh after you add files.", Action("Refresh", "/"),
                       (Action("Choose another folder", f"{choose}input"),), path=s.input_dir), None
 
 
@@ -287,19 +287,19 @@ def _review_note(s: State) -> str:
     n = s.to_review
     if n == 1:
         return ("You’ve chosen what it is." if s.chosen else "The app is sure about it." if s.sure else
-                "The app isn’t sure about it, so it needs your eye.")
+                "The app isn’t sure about it, so it needs your answer.")
     if s.sure == n:
         return f"The app is sure about all {n}."
     if s.chosen == n:
         return f"You’ve chosen all {n}."
     if s.unsure == n:
-        return f"The app isn’t sure about any of them, so all {n} need your eye."
+        return f"The app isn’t sure about any of them, so all {n} need your answer."
     known = " and ".join(filter(None, [f"the app is sure about {s.sure}" if s.sure else "",
                                        f"you’ve chosen {s.chosen}" if s.chosen else ""])).replace(" and ", ", and ")
     known = known[0].upper() + known[1:]
     if not s.unsure:
         return f"{known}."
-    return f"{known}. The other {'one needs' if s.unsure == 1 else f'{s.unsure} need'} your eye."
+    return f"{known}. The other {'one needs' if s.unsure == 1 else f'{s.unsure} need'} your answer."
 
 
 def _notes(s: State) -> list[Line]:

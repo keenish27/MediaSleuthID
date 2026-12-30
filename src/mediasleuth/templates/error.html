@@ -3,4 +3,4 @@
 {% set current = "" %}
 {% block title %}{{ "That page isn’t available" if missing else "That didn’t work" }}{% endblock %}
 {% block page %}{% call strip("e") %}<h1>{{ "That page isn’t available" if missing else "That didn’t work" }}</h1><p class="lead">{{ message }}</p>
-{% if missing %}<p class="also2">The link may be old, or the file has been dealt with.</p>{% endif %}{% endcall %}{% call act("Nothing was changed") %}<a class="btn main" href="/">Go to Home</a>{% endcall %}{% endblock %}
+{% if missing %}<p class="also2">The link may be old, or the file has been moved or renamed since.</p>{% endif %}{% endcall %}{% call act("Nothing was changed") %}<a class="btn main" href="/">Go to Home</a>{% endcall %}{% endblock %}

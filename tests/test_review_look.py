@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from helpers import words
-from mediasleuth.models import Clue, MatchResult, Movie, Pick
+from mediasleuth.models import Clue, Credit, FileClues, MatchResult, Movie, Pick, ScreenLine
 from mediasleuth.movies import _MUCH_SHORTER
 from mediasleuth.review import clue_lines
 from test_fix_pages import fix  # noqa: F401  (fixtures)
@@ -237,27 +237,78 @@ def test_nothing_to_review_leads_home(review):  # noqa: F811
 
 # --- one file
 
-def test_clues_say_what_was_found_and_what_was_not():
+TALK = "1\n00:00:01,000 --> 00:00:02,000\nWe should talk.\n"
+TWO = [replace(e, title=title, credits=(Credit(writer, "writer"), Credit("Ann Field", "director")))
+       for e, title, writer in ((E1, "The Lost Key", "Bo Marsh"), (E2, "Night Train", "Cy Dunn"))]
+
+
+def says(kind, result=None, screen=(), missing=(), movie=False, **clues):
+    shown = tuple(ScreenLine(text, 1.0) for text in screen) if screen is not None else None
+    file = FileClues(1920, clues.get("dialogue", TALK), None, shown, clues.get("spoken"))
+    result = result or MatchResult("a", None, False, 0.0, None, 0.0, "", duration_s=1920)
+    return {name: text for name, _, _, text in clue_lines(result, file, () if movie else TWO, missing, movie)}[kind]
+
+
+def test_clues_say_what_was_found():
     result = MatchResult("a", E1, True, 0.6, None, 0.0, "", clues=(
         Clue("title", "S04E01", "“Title 1” is on screen", True), Clue("credits", "S04E02", "Only these names", False)),
         duration_s=1920)
-    assert [(kind, state) for kind, _, state, _ in clue_lines(result, True)] == [
+    assert [(kind, state) for kind, _, state, _ in clue_lines(result, None)] == [
         ("title-card", "full"), ("credits", "cross"), ("what-is-said", "none"), ("length", "none")]
-    texts = [text for *_, text in clue_lines(result, True)]
-    assert texts[0] == "S04E01: “Title 1” is on screen." and texts[1] == "S04E02: Only these names."
-    assert texts[2] == "No help." and texts[3].startswith("32 minutes.")
-    assert clue_lines(result, False)[2][3] == "The app couldn’t read any speech or subtitles in this file."
+    texts = [text for *_, text in clue_lines(result, None)]
+    assert texts[:3] == ["S04E01: “Title 1” is on screen.", "S04E02: Only these names.",
+                         "The dialogue doesn’t point to one episode."]
+    assert texts[3].startswith("32 minutes.")
 
 
-@pytest.mark.parametrize("reason, missing, says", [
-    ("Waiting for subtitles", ["S04E01"], "The app couldn’t download subtitles to compare."),
-    ("because likely", ["S04E01"], "Not compared with known subtitles."),
-    ("because likely", ["S04E02"], "No help."),
-    ("because likely", [], "No help.")])
-def test_subtitles_never_compared_are_not_called_no_help(reason, missing, says):
-    result = MatchResult("a", E1, False, 0.0, None, 0.0, reason, duration_s=1920)
-    assert clue_lines(result, True, missing)[2][3] == says
-    assert clue_lines(result, False, missing)[2][3] == "The app couldn’t read any speech or subtitles in this file."
+@pytest.mark.parametrize("screen, why", [
+    (None, "The app hasn’t read the text on screen yet."),
+    ((), "No text was seen on screen in the first minutes."),
+    (["Starring Al Reed"], "No episode title was seen on screen in the first minutes."),
+    (["The Lost Key", "Night Train"], "More than one episode title is on screen: S04E01, S04E02.")])
+def test_why_the_title_did_not_help(screen, why):
+    assert says("title-card", screen=screen) == why
+
+
+@pytest.mark.parametrize("screen, why", [
+    (None, "The app hasn’t read the text on screen yet."),
+    (["The Lost Key"], "No writer or director was seen on screen in the first minutes."),
+    (["Written by", "Bo Marsh"], "Only the writer’s credit was seen. The app needs the director’s too."),
+    (["Directed by", "Ann Field"], "Only the director’s credit was seen. The app needs the writer’s too."),
+    (["Written by", "Zed Quill", "Directed by", "Ann Field"],
+     "Credits were seen, but the app couldn’t match both the writer and the director with TMDB’s names.")])
+def test_why_the_credits_did_not_help(screen, why):
+    assert says("credits", screen=screen) == why
+
+
+def test_credits_that_fit_several_episodes_say_how_many():
+    same = [replace(e, credits=TWO[0].credits) for e in TWO]
+    file = FileClues(1920, TALK, None, tuple(ScreenLine(t, 1.0) for t in ("Written by", "Bo Marsh", "Directed by", "Ann Field")))
+    empty = MatchResult("a", None, False, 0.0, None, 0.0, "", duration_s=1920)
+    assert clue_lines(empty, file, same)[1][3] == "The credits fit 2 episodes, so they can’t tell which one this is."
+    bare = [replace(e, credits=()) for e in TWO]
+    assert clue_lines(empty, file, bare)[1][3] == "TMDB doesn’t list both a writer and a director for these episodes."
+
+
+@pytest.mark.parametrize("reason, first, second, missing, why", [
+    ("Waiting for subtitles", 0.0, 0.0, ["S04E01"], "The app couldn’t download subtitles to compare."),
+    ("because likely", 0.0, 0.0, ["S04E01"], "Not compared with known subtitles."),
+    ("because likely", 0.12, 0.05, ["S04E02"], "The closest is S04E01, but only 12% of the dialogue matches its subtitles."),
+    ("because likely", 0.05, 0.12, [], "The closest is S04E02, but only 12% of the dialogue matches its subtitles."),
+    ("because likely", 0.52, 0.5, [], "Two episodes fit almost equally well: S04E01 with 52%, and S04E02 with 50%."),
+    ("because likely", 0.0, 0.0, [], "The dialogue doesn’t point to one episode.")])
+def test_why_the_dialogue_did_not_help(reason, first, second, missing, why):
+    result = MatchResult("a", E1, False, first, E2, second, reason, duration_s=1920)
+    assert says("what-is-said", result, missing=missing) == why
+    assert says("what-is-said", result, missing=missing, dialogue="", spoken="") == (
+        "The app couldn’t read any speech or subtitles in this file.")
+    assert says("what-is-said", result, missing=missing, dialogue="") == (
+        "This video has no subtitles, and the app hasn’t listened to it.")
+
+
+def test_a_movie_and_an_unknown_length_have_their_own_words():
+    assert says("title-card", screen=["Moth"], movie=True) == "No title on screen points to one movie."
+    assert says("length", MatchResult("a", None, False, 0.0, None, 0.0, "")) == "The app couldn’t read how long this video is."
 
 
 @pytest.mark.parametrize("movie", [False, True])

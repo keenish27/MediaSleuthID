@@ -60,13 +60,13 @@ def test_the_other_states_become_lines_under_also_needs_you():
 
 
 @pytest.mark.parametrize("facts, sentence", [
-    ({"sure": 5, "unsure": 4}, "The app is sure about 5. The other 4 need your eye."),
-    ({"sure": 5, "unsure": 1}, "The app is sure about 5. The other one needs your eye."),
+    ({"sure": 5, "unsure": 4}, "The app is sure about 5. The other 4 need your answer."),
+    ({"sure": 5, "unsure": 1}, "The app is sure about 5. The other one needs your answer."),
     ({"sure": 9}, "The app is sure about all 9."),
     ({"sure": 1}, "The app is sure about it."),
-    ({"unsure": 9}, "The app isn’t sure about any of them, so all 9 need your eye."),
-    ({"unsure": 1}, "The app isn’t sure about it, so it needs your eye."),
-    ({"sure": 5, "chosen": 2, "unsure": 2}, "The app is sure about 5, and you’ve chosen 2. The other 2 need your eye."),
+    ({"unsure": 9}, "The app isn’t sure about any of them, so all 9 need your answer."),
+    ({"unsure": 1}, "The app isn’t sure about it, so it needs your answer."),
+    ({"sure": 5, "chosen": 2, "unsure": 2}, "The app is sure about 5, and you’ve chosen 2. The other 2 need your answer."),
     ({"chosen": 2}, "You’ve chosen all 2.")])
 def test_review_sentence(facts, sentence):
     assert opening(State(**QUIET | facts))[0].note == sentence

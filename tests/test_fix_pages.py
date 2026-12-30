@@ -82,7 +82,7 @@ class Fix:
             if found.get("type") in ("checkbox", "radio") and " checked" not in tag:
                 continue
             data.setdefault(found["name"], []).append(found.get("value", ""))
-        ticks = {int(id) for id in data.get("tick", [])} | set(tick)
+        ticks = {int(id) for ids in data.get("tick", []) for id in ids.split()} | set(tick)
         data["tick"] = [str(id) for id in ticks - set(untick)]
         return data
 
@@ -274,7 +274,7 @@ def test_linked_files_are_listed_together(fix):
     fix.add(named("S04E02"), "S04E03", "likely")
     fix.add(named("S04E03"), "S04E01")
     page = fix.page()
-    assert words(page).count("These 3 files have each other's names, so include all of them or none.") == 3
+    assert words(page).count("Change these 3 names together") == 1 and "Each file has another one's name" in words(page)
     assert page.index("lk2") < page.index(">a</b>")
 
 

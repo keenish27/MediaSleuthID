@@ -32,7 +32,8 @@ def save_ticks(store: Store, form: FormData, items: Callable[[Collection[int]], 
                ) -> tuple[list[int], list[int]]:
     """Remember the form's ticks. Returns the ticked files, and those whose match is newer."""
     shown = {int(id) for id in form.getlist("row") if str(id).isdigit()}
-    ticks = {int(id) for id in form.getlist("tick") if str(id).isdigit()} & shown
+    # one box can stand for several files
+    ticks = {int(id) for ids in form.getlist("tick") for id in str(ids).split() if id.isdigit()} & shown
     fresh = [item for item in items(shown) if form.get(f"seen-{item.id}") == item.seen]
     store.set_ticked({item.id: None if (item.id in ticks) == item.default else item.id in ticks
                       for item in fresh if item.can_tick})
@@ -87,7 +88,7 @@ def open_item(store: Store, tmdb: Tmdb, item: Item, approved: Mapping[str, Path]
             "guesses": [e for code in guesses for e in episodes if e.code == code],
             "episodes": [e for e in episodes if e.code not in guesses],
             "chosen": [e.code for e in _answer(item)], "suggested": _suggested(item),
-            "clues": clue_lines(row.result, bool(clues and clues.text), row.group["missing_references"]),
+            "clues": clue_lines(row.result, clues, episodes, row.group["missing_references"]),
             "typed": row.pick.typed if row.pick else "", "approved": approved,
             "lines": dialogue_lines(clues.text) if clues else [],
             "frames": range(1, FRAMES + 1) if row.result.duration_s else ()}
@@ -186,7 +187,7 @@ def open_movie(store: Store, tmdb: Tmdb, item: Item, approved: Callable[[int], d
             "chosen": chosen.tmdb_id if chosen else known[0].tmdb_id if short and known else None, "short": short,
             "lasts": length_text(row.result.duration_s),
             "movie_lasts": length_text((getattr(known[0], "runtime_min", None) or 0) * 60) if known else "", "suggested": _suggested(item),
-            "clues": clue_lines(row.result, bool(clues and clues.text), row.group["missing_references"]),
+            "clues": clue_lines(row.result, clues, (), row.group["missing_references"], movie=True),
             "typed": pick.typed if pick else "", "part": part, "edition": edition, "longest_edition": LONGEST_EDITION,
             "what": "extra" if pick and pick.typed else "part" if part else
                     "" if short else "whole",

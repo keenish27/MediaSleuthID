@@ -84,20 +84,51 @@ def test_nothing_needs_an_answer_while_files_wait_to_be_matched(fix):  # noqa: F
     assert "Nothing to fix so far" in text and "0 files" not in text
 
 
-def test_linked_files_say_so_on_each_row(fix):  # noqa: F811
+def test_swapped_files_share_one_checkbox(fix):  # noqa: F811
     fix.add(named("S04E01"), "S04E02")
     fix.add(named("S04E02"), "S04E01", "likely")
     fix.add("Season 03/a.mkv", "S03E01")
     page = fix.page()
     [group] = re.findall(r'<tbody class="lk2">.*?</tbody>', page, re.S)
     text = words(group)
-    assert text.count("These 2 files have each other's names, so include both or neither.") == 2
-    assert group.count('type="checkbox"') == 2 and "a.mkv" not in group and "<th" not in group
+    assert text.count("Swap these 2 names") == 1 and "Not included, both keep their names" in text
+    assert group.count('type="checkbox"') == 1 and "a.mkv" not in group and "<th" not in group
+
+
+def test_the_shared_checkbox_includes_every_file_and_is_remembered(fix):  # noqa: F811
+    ids = set(fix.swap())
+    assert fix.ticked() == ids
+    fix.check(untick=ids)
+    assert fix.ticked() == set() and " checked" not in fix.page().split('class="lk2"')[1].split("</tbody>")[0]
+    fix.check(tick=ids)
+    assert fix.ticked() == ids and "Rename 2 files" in words(fix.check())
+
+
+def test_a_swap_starts_included_only_if_every_match_is_sure(fix):  # noqa: F811
+    fix.add(named("S04E01"), "S04E02")
+    fix.add(named("S04E02"), "S04E01", "likely")
+    assert fix.ticked() == set()
+
+
+def test_a_chain_keeps_a_checkbox_for_each_file(fix):  # noqa: F811
+    first = fix.add(named("S04E01"), "S04E02")
+    last = fix.add(named("S04E02"), "S04E03")
+    page = fix.page()
+    [group] = re.findall(r'<tbody class="lk2">.*?</tbody>', page, re.S)
+    assert group.count('type="checkbox"') == 2 and "Swap these" not in group
+    assert words(group).count(f"Needs the name that {named('S04E02').split('/')[-1]} has now, so include that file too.") == 1
+    assert "Rename 1 file" in words(fix.check(untick={first})) and fix.ticked() == {last}
+
+
+def test_a_protected_swap_has_no_checkbox(fix, monkeypatch):  # noqa: F811
+    fix.swap()
+    monkeypatch.setattr(mover, "may_be_protected", lambda *_: True)
+    assert "Swap these 2 names" in words(fix.page()) and 'type="checkbox"' not in fix.page()
 
 
 def test_no_word_about_linked_files_without_any(fix):  # noqa: F811
     fix.add("Season 03/a.mkv", "S03E01")
-    assert "each other's names" not in words(fix.page()) and "lk2" not in fix.page()
+    assert "Swap these" not in words(fix.page()) and "lk2" not in fix.page()
 
 
 def test_strip_counts_and_leads_to_the_new_names(fix):  # noqa: F811

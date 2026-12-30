@@ -197,7 +197,7 @@ For a show that is already in your library, with wrong or swapped episode names.
 
 1. On Fix names, choose the show's folder, the one that holds its season folders, and press
    Match. The present names are never used as a clue.
-2. Select the files whose match is right. Files that hold each other's names are marked as linked,
+2. Include the files whose match is right. Files that hold each other's names share one checkbox,
    because they can only change together.
 3. Press Next: see new names, look through them, then press Rename. History has Undo.
 

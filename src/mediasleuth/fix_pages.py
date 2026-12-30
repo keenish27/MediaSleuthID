@@ -15,7 +15,7 @@ from starlette.datastructures import FormData
 
 from . import choosing, mover
 from .choosing import find_row, save_show, show_choices, stale_or_none
-from .fixes import Change, Planned, digest, links, plan, show_changes, temp_path
+from .fixes import Change, Planned, digest, holders, links, plan, show_changes, swaps, temp_path
 from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_ending, without_year
 from .limit import LIMIT_REACHED, message, reset_of
 from .models import FixSet, NameFix
@@ -60,11 +60,6 @@ class Reading:
 def count_text(videos: int, subtitles: int = 0) -> str:
     text = f"{videos} file{'' if videos == 1 else 's'}"
     return text + (f" and {subtitles} subtitle file{'' if subtitles == 1 else 's'}" if subtitles else "")
-
-
-def _linked_text(group: Sequence[Change]) -> str:
-    both = "both or neither" if len(group) == 2 else "all of them or none"
-    return f"These {len(group)} files have each other’s names, so include {both}." if len(group) > 1 else ""
 
 
 def name_parts(name: str) -> tuple[str, str, str]:
@@ -151,7 +146,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             seen(reading.show, reading.found, store)
         linked = sorted(links(reading.found), key=len, reverse=True)
         return page(request, "fix.html", status, reading=reading, group=group,
-                    linked=[(one, _linked_text(one)) for one in linked],
+                    linked=[(one, swaps(one), {} if swaps(one) else holders(one)) for one in linked],
                     protected=mover.may_be_protected(reading.show.root, data_dir), limit=limit_notice(reading),
                     inside=lambda path: path.relative_to(reading.show.root),
                     leftovers=[path for path in reading.left_alone if path.name.endswith(TEMP)], **values)

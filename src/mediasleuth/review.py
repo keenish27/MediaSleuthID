@@ -7,12 +7,14 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePath
 
-from .matching import CLUE_LABELS, NEEDS_SUBTITLES, NO_MATCH, NOTHING_COMPARED, ONLY_LEFT, TOO_CLOSE, WAITING
-from .models import FileClues, MatchResult, Move, Pick, ReviewRow, Show, Title
+from .matching import (CLUE_LABELS, NEEDS_SUBTITLES, NO_MATCH, NOTHING_COMPARED, ONLY_LEFT, SPOKEN_STRONG_DIALOGUE,
+                       STRONG_DIALOGUE, TOO_CLOSE, WAITING)
+from .models import Episode, FileClues, MatchResult, Move, Pick, ReviewRow, Show, Title
 from .mover import is_protected, unchanged
 from .names import edition_from
 from .naming import CannotName, movie_path, name_key, tv_path
 from .scan import VIDEO_EXTENSIONS
+from .screen import credits_begun, credits_fit, titles_shown
 
 CHOICE = "Your choice"
 CLUE_KINDS = {"title-card": ("title",), "credits": ("credits", "shared credits"),
@@ -442,10 +444,17 @@ def clue_marks(result: MatchResult) -> list[tuple[str, str]]:
     return marks
 
 
-def clue_lines(result: MatchResult, heard: bool, missing: Collection[str] = ()) -> list[tuple[str, str, str, str]]:
-    """The four kinds of clue: name of the icon, name, state and what it says. `heard` is whether any
-    speech or subtitles could be read, `missing` what had no known subtitles to compare with."""
+def clue_lines(result: MatchResult, clues: FileClues | None, episodes: Sequence[Episode] = (),
+               missing: Collection[str] = (), movie: bool = False) -> list[tuple[str, str, str, str]]:
+    """The four kinds of clue: name of the icon, name, state and what it says, or why it says nothing.
+
+    `episodes` are those of the chosen seasons. `missing` had no known subtitles to compare with."""
     names = dict(zip(CLUE_KINDS, ("Title card", "Credits", "What is said", "Length")))
+    thing = "movie" if movie else "episode"
+    why_not = {"title-card": lambda: _no_title(clues, episodes, thing),
+               "credits": lambda: _no_credits(clues, episodes, thing),
+               "what-is-said": lambda: _nothing_said(result, clues, missing, thing),
+               "length": lambda: "The app couldn’t read how long this video is."}
     lines = []
     for shown, state in clue_marks(result):
         found = [clue for clue in result.clues if clue.kind in CLUE_KINDS[shown]]
@@ -453,14 +462,63 @@ def clue_lines(result: MatchResult, heard: bool, missing: Collection[str] = ()) 
                         for clue in found)
         if shown == "length" and result.duration_s:
             text = f"{_length(result)}."
-        elif not found and shown == "what-is-said" and not heard:
-            text = "The app couldn’t read any speech or subtitles in this file."
-        elif not found and shown == "what-is-said" and result.reason == WAITING:
-            text = "The app couldn’t download subtitles to compare."
-        elif not found and shown == "what-is-said" and result.episode and result.episode.short in missing:
-            text = "Not compared with known subtitles."
-        lines.append((shown, names[shown], state, text or "No help."))
+        lines.append((shown, names[shown], state, text or why_not[shown]()))
     return lines
+
+
+def _no_title(clues: FileClues | None, episodes: Sequence[Episode], thing: str) -> str:
+    if clues and clues.screen is None:
+        return "The app hasn’t read the text on screen yet."
+    if clues and not screen_lines(clues):
+        return "No text was seen on screen in the first minutes."
+    if clues and episodes:
+        shown = titles_shown(clues.screen, episodes)
+        if not shown:
+            return "No episode title was seen on screen in the first minutes."
+        if len(shown) > 1:
+            return f"More than one episode title is on screen: {', '.join(e.code for e in shown)}."
+    return f"No title on screen points to one {thing}."
+
+
+def _no_credits(clues: FileClues | None, episodes: Sequence[Episode], thing: str) -> str:
+    if clues and clues.screen is None:
+        return "The app hasn’t read the text on screen yet."
+    if clues:
+        seen = {role for line in clues.screen for role in credits_begun(line.text)}
+        if not seen:
+            return "No writer or director was seen on screen in the first minutes."
+        if len(seen) == 1:
+            other = "director" if "writer" in seen else "writer"
+            return f"Only the {seen.pop()}’s credit was seen. The app needs the {other}’s too."
+    if clues and episodes:
+        if not any({c.role for c in e.credits} >= {"writer", "director"} for e in episodes):
+            return "TMDB doesn’t list both a writer and a director for these episodes."
+        fit = credits_fit(clues.screen, list(episodes))
+        if fit is None:
+            return "Credits were seen, but the app couldn’t match both the writer and the director with TMDB’s names."
+        if len(fit) > 1:
+            return f"The credits fit {len(fit)} episodes, so they can’t tell which one this is."
+    return f"The credits on screen don’t point to one {thing}."
+
+
+def _nothing_said(result: MatchResult, clues: FileClues | None, missing: Collection[str], thing: str) -> str:
+    if clues and not clues.text:
+        return ("This video has no subtitles, and the app hasn’t listened to it." if clues.spoken is None
+                else "The app couldn’t read any speech or subtitles in this file.")
+    if result.reason == WAITING:
+        return "The app couldn’t download subtitles to compare."
+    if result.episode and result.episode.short in missing:
+        return "Not compared with known subtitles."
+    scores = sorted(((share, title.short) for title, share in ((result.episode, result.dialogue),
+                     (result.runner_up, result.runner_up_dialogue)) if title and share), reverse=True)
+    enough = STRONG_DIALOGUE if clues and clues.dialogue else SPOKEN_STRONG_DIALOGUE
+    if len(scores) == 2 and scores[0][0] >= enough:
+        (first, best), (second, next_best) = scores
+        return f"Two {thing}s fit almost equally well: {best} with {first:.0%}, and {next_best} with {second:.0%}."
+    if scores and scores[0][0] < enough:
+        share, best = scores[0]
+        return f"The closest is {best}, but only {share:.0%} of the dialogue matches its subtitles."
+    return f"The dialogue doesn’t point to one {thing}."
 
 
 def _length(result: MatchResult) -> str:

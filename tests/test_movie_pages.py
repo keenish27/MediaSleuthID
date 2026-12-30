@@ -96,7 +96,7 @@ def test_a_folder_marked_by_mistake_can_be_given_its_show_at_once(site):  # noqa
     page = text(site.get(f"/group/{DISC}"))
     assert "Not movies?" in page and "You told the app that these are movies." in page and UNMARK in page
     assert "a.mkv" in plain(page) and "b.mkv" in plain(page)
-    assert "Which show is it?" in page and "Save show and seasons" in page
+    assert "Show and seasons" in page and "Save show and seasons" in page
     site.post(f"/group/{DISC}", data={"tmdb_id": 7589, "show": "Atlantic Lighthouses", "seasons": [4]})
     assert site.store.get_choice(DISC)["seasons"] == [4]
 
@@ -108,7 +108,7 @@ def test_a_loose_file_marked_by_mistake_says_what_to_do_for_each_case(site):  # 
     page = text(site.get("/group/"))
     assert "Not a movie?" in page and "holiday.mkv" in plain(page) and "This isn't a movie" in page
     assert "put it in a folder named after the show and season" in page
-    assert "Leave it alone" in page and "Which show is it?" not in page
+    assert "Leave it alone" in page and "Show and seasons" not in page
 
 
 def test_one_file_page_offers_the_way_back_in_plain_words(review):

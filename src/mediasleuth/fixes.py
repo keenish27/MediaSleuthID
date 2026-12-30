@@ -125,7 +125,18 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
         ticked = can_tick and (default if item.row.ticked is None else item.row.ticked)
         found.append(Change(replace(item, can_tick=can_tick, default=default, ticked=ticked),
                             old, new, kind, ticked))
-    return found
+    return _together(found)
+
+
+def _together(found: Sequence[Change]) -> list[Change]:
+    """Files that swap names have one box, so it starts ticked only if each of theirs would."""
+    boxes = {}
+    for group in filter(swaps, links(found)):
+        default, ticked = (all(getattr(change.item, said) for change in group) for said in ("default", "ticked"))
+        boxes |= {change.item.id: (default, ticked) for change in group}
+    return [replace(change, ticked=boxes[change.item.id][1], item=replace(
+                change.item, default=boxes[change.item.id][0], ticked=boxes[change.item.id][1]))
+            if change.item.id in boxes else change for change in found]
 
 
 def _probable(item: Item, answers: Counter) -> bool:
@@ -182,6 +193,19 @@ def _slot(path: Path) -> str:
 def links(found: Sequence[Change]) -> list[tuple[Change, ...]]:
     """Wrong names, with those that need each other's together."""
     return _linked([change for change in found if change.kind == "wrong"])
+
+
+def swaps(group: Sequence[Change]) -> bool:
+    """Whether each file has the name of another one, so that none can change alone."""
+    held, needed = ({_slot(path) for path in paths} for paths in zip(*((c.old, c.new) for c in group)))
+    return len(group) > 1 and held == needed and len(held) == len(group)
+
+
+def holders(group: Sequence[Change]) -> dict[int, str]:
+    """For each file whose new name another one in the group still has: that file's name."""
+    names = {_slot(change.old): change.old.name for change in group}
+    return {change.item.id: names[_slot(change.new)] for change in group
+            if names.get(_slot(change.new), change.old.name) != change.old.name}
 
 
 def _linked(found: Sequence[Change]) -> list[tuple[Change, ...]]:
