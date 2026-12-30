@@ -145,6 +145,14 @@ def test_possible_duplicate_names_the_first_file_and_is_unticked(review):
     assert "Possible duplicate" in page and first.name in page and review.ticked() == set()
 
 
+def test_match_again_is_above_the_files(review):
+    first = review.add("a.mkv")
+    page = review.page()
+    assert page.count(">Match again<") == 1 and page.index(">Match again<") < page.index(f'id="file-{first}"')
+    review.store.start_batch()
+    assert "See progress" in review.page() and "Match again" not in review.page()
+
+
 def test_rejected_match_is_unticked_next_time(review):
     choose(review, review.add("a.mkv"), episode="unknown")
     assert review.ticked() == set() and "You said no to S04E01 Title 1." in review.page()

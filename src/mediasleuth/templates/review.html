@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_kit.html" import top, act, msg, still, count, to_keys, key_could_help with context %}
+{% from "_kit.html" import top, act, msg, still, count, to_keys, key_could_help, match_again with context %}
 {% set body = "review" ~ (" away" if away) %}
 {% block title %}Review matches{% endblock %}
 {% block page %}
@@ -14,6 +14,7 @@
 <button class="vh" tabindex="-1" aria-hidden="true"{% if away %} disabled{% endif %}>Next</button>
 {{ notes() }}
 <div class="w ph2">
+{% if not away and not (batch and batch.status == "running") %}{{ match_again("/review/again", "Matches every file in your Input folder again, except where you chose the match yourself.") }}{% endif %}
 {% for section in sections %}{% set movies = section.group.kind == "movie" %}{% set folders = changes(section) %}{% set wrong = "Not movies?" if movies else "Wrong show or season?" %}
 <section class="sheet" aria-labelledby="show-{{ loop.index }}"><div class="gh2h"><h2 id="show-{{ loop.index }}">{{ section.title }}</h2>
 {% if folders|length == 1 %}<a href="/group/{{ folders[0]|urlencode }}">{{ wrong }}</a>{% elif folders %}<details class="wr"><summary>{{ kit.icon("chevron") }}{{ wrong }}</summary>{% for folder in folders %}<a href="/group/{{ folder|urlencode }}">{{ kit.name(folder) if folder else "Files not in a folder" }}</a> {% endfor %}</details>{% endif %}
@@ -29,7 +30,7 @@
 <td class="ac">{% set label = "Edit match" if can else "Choose movie" if movies else "Choose episode" %}<button class="btn" formaction="/review/open" name="open" value="{{ item.id }}" aria-label="{{ label }} for {{ item.row.file.path.name }}">{{ label }}</button></td></tr>
 {% endfor %}</tbody></table></section>
 {% endfor %}
-<div class="tail"><div class="again"><button class="btn" formaction="/review/again"{% if away %} disabled{% endif %}>Match again</button><p>Matches every file in your Input folder again, except where you chose the match yourself.{% if has_os_key() %} It may use OpenSubtitles downloads.{% endif %}</p></div></div></div>
+</div>
 {# Last in the page, so that its number can count the boxes above it. It is shown under the header. #}
 {% if away %}{% call act("Can’t open the Input folder, so these files can’t move now.", "Check that its drive is connected. Your matches and choices are saved.") %}<a class="btn second" href="/review">Try again</a><button class="btn main" disabled aria-describedby="off">Next: see new names</button><span class="vh" id="off">Off until the Input folder is back.</span>{% endcall %}
 {% else %}{% call act(picked, some) %}<button class="btn main"><span class="nph">Next: see new names</span><span class="ph">Next: new names (<span class="live"></span>)</span></button>{% endcall %}{% endif %}

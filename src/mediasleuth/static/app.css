@@ -126,7 +126,7 @@ select.fld{font:inherit}.xp{margin:0 0 8px 34px}
 .t2 tr:has(input[name=tick]:checked) .stays{display:none}.t2 tr:has(input[name=tick]:not(:checked)) td{color:var(--muted)}
 @supports not selector(:has(a)){.stays,.none1{display:none}}
 .w.ph2>.sheet{min-width:0}.t2 th{vertical-align:bottom}.t2 .hs{min-width:220px}.t2 .hs .sure{white-space:nowrap}.t2 .cb{padding-left:0}.t2 .cb label{margin-left:6px}.t2 .fi{overflow-wrap:anywhere}.t2 td{overflow-wrap:break-word}
-.gh2h .counts{margin:0}.gh2h>a,.gh2h>.wr{justify-self:end}.gh2h>a{padding-block:10px}.ph2 .msg{margin-top:10px}.ph2 .tail{padding:0}
+.gh2h .counts{margin:0}.gh2h>a,.gh2h>.wr{justify-self:end}.gh2h>a{padding-block:10px}.ph2 .msg{margin-top:10px}.ph2 .tail{padding:0}.ph2 .again p{margin:0;max-width:none}.which+.tail{margin-top:-14px}
 .asks2{align-content:start}.asks2 details.pick1{border-top:1px solid var(--line)}.asks2>:first-of-type{border-top:0}.pick1>summary{padding:14px 0;align-items:flex-start;gap:14px}.pick1>summary b{display:block}.pick1>summary>.ic{margin-top:3px}
 .pick1[open]{padding-bottom:12px}.pick1 .pickl,.pick1 .find,.pick1 .hint{margin-left:34px}.pick1 .xn{margin-left:68px}.asks2 .hint a{display:inline-block;padding-block:8px}
 .asks2 .is{margin-top:16px}.two1{margin-top:10px}.clist h3{font-size:inherit;font-family:inherit}.one2 .clist li{align-items:flex-start}.notes+.ph2{padding-top:20px}
@@ -287,7 +287,7 @@ td.on,td.on .fo{white-space:normal!important;min-width:0}td.on{overflow-wrap:any
 .t2 .lk2:has(input.all:not(:checked)) td{color:var(--muted)}.t2 .swap label{cursor:pointer}.t2 .swap td label{display:block}.t2 .swap .cb label{display:inline-flex}.t2 .swap+tr>td{border-top:0}
 .sheet>.fold:first-child{border-top:0}
 @media (max-width:900px){.t2 .swap td+td{grid-column:2/-1}.t2 .swap td.cb{grid-row:1}.t2 .swap+tr{border-top:0;padding-top:4px}}
-@media (max-width:700px){.ph2 .which{flex-direction:column;align-items:flex-start;gap:0}.which span{display:grid;justify-items:start}.which span a{margin-left:0}}
+@media (max-width:700px){.ph2 .again{gap:8px;align-items:flex-start}.ph2 .which{flex-direction:column;align-items:flex-start;gap:0}.which span{display:grid;justify-items:start}.which span a{margin-left:0}}
 .fixhow{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:18px 0 4px;padding:0}.fixhow li{display:grid;grid-template:auto auto/44px 1fr;gap:4px 14px;align-content:start}.fixhow .ic{width:36px;height:36px;grid-row:1/3}.fixhow b{line-height:1.3}.fixhow p{grid-column:2;margin:0}
 /* A header with nothing in it yet: as tall as the other scenes, and the drawing stays clear of the menu. */
 @media (min-width:701px){.rtop.bare{--arth:var(--barea)!important}.bare .w{min-height:var(--bareh)!important;justify-content:flex-start!important}}

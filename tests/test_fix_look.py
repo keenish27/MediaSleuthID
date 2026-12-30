@@ -233,3 +233,33 @@ def test_other_unfinished_states_have_their_title(fix, status, says):  # noqa: F
     fix.store.update_fix(fix.store.fix_sets()[0].id, status)
     fix.site.app.state.fixes.paused = ""
     assert says in words(fix.page())
+
+
+def test_match_again_is_above_the_files(fix):  # noqa: F811
+    first, _ = fix.swap()
+    page = fix.page()
+    assert page.count(">Match again<") == 1 and page.index(">Match again<") < page.index(f'id="file-{first}"')
+    assert page.index(">Next<") < page.index(">Match again<")  # Enter presses a form's first button
+
+
+def test_match_again_is_above_the_files_when_all_names_are_right(fix):  # noqa: F811
+    fix.add(named("S04E01"), "S04E01")
+    page = fix.page()
+    assert page.count(">Match again<") == 1 and page.index(">Match again<") < page.index("Already right (1)")
+
+
+def test_new_files_beside_matched_ones_leave_the_form_whole(fix):  # noqa: F811
+    """Browsers end the outer form where a form inside it ends, and then the boxes and buttons below do nothing."""
+    fix.swap()
+    fix.put(named("S04E05"))
+    page = fix.page()
+    picking = page.split('class="pickf"')[1].split("</form>")[0]
+    assert "<form" not in picking and 'name="tick"' in picking and "Next: see new names" in picking
+    assert "The app hasn't looked at 1 file yet. Press Match again." in words(page)
+
+
+def test_no_match_again_while_matching(fix):  # noqa: F811
+    fix.swap()
+    fix.put(named("S04E05"))
+    fix.store.start_batch()
+    assert "See progress" in fix.page() and "Match again" not in fix.page()

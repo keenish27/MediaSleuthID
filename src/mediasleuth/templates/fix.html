@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help with context %}
+{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help, match_again with context %}
 {% set current = "Fix names" %}
 {% set body = "renamed moved" if renamed else "fixn" %}
 {% set n = reading.unmatched if reading else 0 %}
 {% set wrong, unsure, wording, probable, right = (reading.of("wrong"), reading.of("unsure"), reading.of("wording"), reading.of("probable"), reading.of("right")) if reading else ([], [], [], [], []) %}
+{% set matching_now = batch and batch.status == "running" %}
 {% set fine = (right or probable) and not (wrong or unsure or wording or n) %}
 {% block refresh %}{% if fixes.running %}{{ kit.live(2) }}{% endif %}{% endblock %}
 {% macro half_videos() %}{{ count(half|map(attribute="files")|sum(start=())|selectattr("video")|list|length, "file is", "files are") }}{% endmacro %}
@@ -42,15 +43,15 @@
 
 {% macro about() %}<p class="lead path2">{{ kit.path(folder) }}</p>{% endmacro %}
 {% macro which() %}<p class="ft2 which">{% if reading %}<span>{% if group.ready %}{{ group.title }}, {{ count(reading.show.videos|length, "file") }}{% else %}{{ group.problem|said }}{% endif %} <a href="/fix/show">{{ "Wrong show or season?" if group.ready else "Choose the show and seasons" }}</a></span>{% endif %}<a href="{{ others }}">Choose another show’s folder</a></p>{% endmacro %}
-{% macro notes() %}{% set helped = 0 if has_os_key() else reading.found|map(attribute="item")|selectattr("could_use_key")|list|length %}{% if reopened and reading.found or missing_keys or reading.show.unreadable or limit or leftovers or helped or (batch and batch.status == "running") or (n and reading.found) %}<div class="notes"><div class="w">
+{% macro notes() %}{% set helped = 0 if has_os_key() else reading.found|map(attribute="item")|selectattr("could_use_key")|list|length %}{% if reopened and reading.found or missing_keys or reading.show.unreadable or limit or leftovers or helped or matching_now or (n and reading.found) %}<div class="notes"><div class="w">
 {% if reopened and reading.found %}{% call msg("note") %}<p>Check your selection, then press Next again.</p>{% endcall %}{% endif %}
-{% if batch and batch.status == "running" %}{% call msg("note") %}<p><strong>The app is still matching {{ matching }}.</strong> <a href="/batch/{{ batch.id }}?watching=1{{ "&amp;names=1" if of_names }}">See progress</a></p>{% endcall %}{% endif %}
+{% if matching_now %}{% call msg("note") %}<p><strong>The app is still matching {{ matching }}.</strong> <a href="/batch/{{ batch.id }}?watching=1{{ "&amp;names=1" if of_names }}">See progress</a></p>{% endcall %}{% endif %}
 {% if missing_keys %}{% call msg("note") %}{% for text in missing_keys %}<p>{{ text|said }}</p>{% endfor %}<p><a href="/settings">Open Settings</a>. Anything already looked up or downloaded still works without keys.</p>{% endcall %}{% endif %}
 {% if reading.show.unreadable %}{% call msg("note") %}<p><strong>Can’t read these folders or files:</strong> {{ reading.show.unreadable|join(", ") }}</p>{% endcall %}{% endif %}
 {% if limit %}{% call msg("note") %}<p>{{ limit|said }}{{ to_keys(limit) }}</p>{% endcall %}{% endif %}
 {{ key_could_help(helped) }}
 {% if leftovers %}{% call msg("note") %}<p><strong>A file that ends in <code>{{ temp }}</code> was left by a rename that didn’t finish.</strong> To get its old name back, take {{ temp }} off the end. It is listed under Left alone.</p>{% endcall %}{% endif %}
-{% if n and reading.found %}{% call msg("note") %}<p><strong>The app hasn’t looked at {{ count(n, "file") }} yet.</strong></p><p class="acts">{{ post("/fix/match", "Match " ~ count(n, "file")) }}</p>{% endcall %}{% endif %}</div></div>{% endif %}{% endmacro %}
+{% if n and reading.found %}{% call msg("note") %}<p><strong>The app hasn’t looked at {{ count(n, "file") }} yet.</strong>{% if not matching_now %} Press Match again.{% endif %}</p>{% endcall %}{% endif %}</div></div>{% endif %}{% endmacro %}
 
 {% block page %}
 {% if fixes.running %}
@@ -87,7 +88,7 @@
 {% elif fine %}
 {% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">{% if probable %}There’s nothing you need to fix.{% else %}All the names are right.{% endif %}</p>{% endcall %}
 {% call act(count(right|length, "name is", "names are") ~ " right, and " ~ probable|length ~ " probably right." if right and probable else ("The name is" if probable|length == 1 else "All " ~ probable|length ~ " names are") ~ " probably right." if probable else ("The name matches" if right|length == 1 else "All " ~ right|length ~ " names match") ~ " what the app found.") %}<a class="btn main" href="{{ others }}">Choose another show’s folder</a>{% endcall %}
-{{ alerts() }}{{ notes() }}<form method="post" action="/fix/check"><div class="w ph2">{{ which() }}{{ likely_right() }}{{ rest() }}</div></form>
+{{ alerts() }}{{ notes() }}<form method="post" action="/fix/check"><div class="w ph2">{{ which() }}{{ again() }}{{ likely_right() }}{{ rest() }}</div></form>
 {% elif not reading.found %}
 {% call top(title(), kit.steps(1, "Rename"), "top-fix") %}{{ about() }}{% endcall %}
 {% if n %}{% call act("The app hasn’t looked at " ~ count(n, "file") ~ " yet", "Matching changes nothing in this folder.") %}{{ post("/fix/match", "Match " ~ count(n, "file"), "main") }}{% endcall %}{% else %}{% call act("There are no files to check in this folder") %}<a class="btn main" href="{{ others }}">Choose another show’s folder</a>{% endcall %}{% endif %}
@@ -97,7 +98,7 @@
 <form method="post" action="/fix/check" class="pickf">
 {# The Enter key presses a form's first button. #}
 <button class="vh" tabindex="-1" aria-hidden="true"{% if protected %} disabled{% endif %}>Next</button>
-{{ alerts() }}{{ notes() }}<div class="w ph2">{{ which() }}
+{{ alerts() }}{{ notes() }}<div class="w ph2">{{ which() }}{{ again() }}
 {% if wrong %}<section class="sheet" aria-labelledby="wrong"><h2 id="wrong">Names to fix ({{ wrong|length }})</h2>
 <table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, shared, needs in linked %}<tbody{% if changes|length > 1 %} class="lk2"{% endif %}>{% if shared %}{{ swap(changes) }}{% endif %}{% for change in changes %}{{ row(change, needs.get(change.item.id, ""), shared) }}{% endfor %}</tbody>{% endfor %}</table></section>{% endif %}
 {{ minor("unsure", "Unsure", unsure, "The app can’t tell. Choose the episode, or leave the name as it is.", "Really is") }}
@@ -117,5 +118,5 @@
 {% macro alone_list() %}<details class="fold"{% if leftovers %} open{% endif %}><summary>{{ kit.icon("chevron") }}Left alone ({{ reading.left_alone|length }})</summary><p>Extras, specials and links. The app doesn’t change these.</p><ul>{% for path in reading.left_alone %}<li><span>{{ inside(path) }}</span></li>{% endfor %}</ul></details>{% endmacro %}
 {% macro likely_right() %}{{ minor("probable", "Probably right", probable, "The app can’t prove these names, but it found no better answer. There’s nothing you need to do.", "Best guess") }}{% endmacro %}
 {% macro rest() %}{% if right or reading.left_alone %}<div class="sheet">{% if right %}<details class="fold"><summary>{{ kit.icon("chevron") }}Already right ({{ right|length }})</summary><ul>{% for change in right %}<li id="file-{{ change.item.id }}"><span>{{ kit.name(change.old.name) }}</span>{{ edit(change) }}</li>{% endfor %}</ul></details>{% endif %}
-{% if reading.left_alone %}{{ alone_list() }}{% endif %}</div>{% endif %}
-<div class="tail"><div class="again"><button class="btn" formaction="/fix/match">Match again</button><p>Matches every file here again, except where you chose the episode yourself.{% if has_os_key() %} It may use OpenSubtitles downloads.{% endif %}</p></div></div>{% endmacro %}
+{% if reading.left_alone %}{{ alone_list() }}{% endif %}</div>{% endif %}{% endmacro %}
+{% macro again() %}{% if not matching_now %}{{ match_again("/fix/match", "Matches every file here again, except where you chose the episode yourself.") }}{% endif %}{% endmacro %}

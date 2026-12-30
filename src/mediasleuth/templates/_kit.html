@@ -21,6 +21,8 @@
 {% macro naming_table() %}<table class="t-good"><thead><tr><th scope="col">What you have</th><th scope="col">Good name</th><th scope="col">Hard to work out</th></tr></thead><tbody>
 {% for what, good, bad in (("TV disc", "Night Show S1 D1", "DISC_1"), ("Movie", "Night Movie (1986)", "NEW_FOLDER"), ("Movie file without a folder", "Night Movie (1986).mkv", "title_t00.mkv"), ("Another edition of a movie", "Night Movie (1986) Extended Edition", "Night Movie 2")) %}<tr><th scope="row">{{ what }}</th><td><b>{{ good }}</b></td><td>{{ bad }}</td></tr>{% endfor %}</tbody></table>{% endmacro %}
 {# A key that isn't needed is only mentioned beside files that it could help. #}
+{# Above the first list, so that a long one doesn't have to be scrolled. #}
+{% macro match_again(to, what) %}<div class="tail"><div class="again"><button class="btn" formaction="{{ to }}" aria-describedby="again-why">Match again</button><p id="again-why">{{ what }} This can take a while.{% if has_os_key() %} It may use OpenSubtitles downloads.{% endif %}</p></div></div>{% endmacro %}
 {% macro key_could_help(many) %}{% if many and not has_os_key() %}{% call msg("note") %}<p><strong>Some subtitles weren’t found.</strong> A free OpenSubtitles key may help with {{ "the Unsure file" if many == 1 else "the " ~ many ~ " Unsure files" }}. <a href="/settings/opensubtitles">Add a key</a>, then match again.</p>{% endcall %}{% endif %}{% endmacro %}
 {# After a reason that asks for something in Settings: the way there. Only OpenSubtitles stops downloads. #}
 {% macro to_keys(text) %}{% if text and "in Settings" in text %} <a href="/settings/opensubtitles">Open the OpenSubtitles setting</a>{% endif %}{% endmacro %}
