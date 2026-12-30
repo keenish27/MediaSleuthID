@@ -5,7 +5,7 @@ can be added later.
 """
 
 import time
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 
 import httpx
@@ -77,8 +77,12 @@ class QuotaReached(StopDownloads):
 
 class OpenSubs:
     def __init__(self, key: str, user: str | None, password: str | None,
-                 client: httpx.Client | None = None, sleep=time.sleep):
+                 client: httpx.Client | None = None, sleep=time.sleep,
+                 told: Callable[[int, int | None, float | None, str | None], None] = lambda *_: None):
+        """`told` hears of every change: the downloads left, the day's total, and the reset as a moment and in words."""
         self.remaining: int | None = None
+        self._total: int | None = None
+        self._told = told
         self._reset_time: str | None = None
         self._resets_utc: float | None = None
         self._key, self._user, self._password = key, user, password
@@ -108,7 +112,13 @@ class OpenSubs:
         self._host, self._token = host, body["token"]
         user = self._body(self._call("GET", "/infos/user")).get("data", {})
         self.remaining = user.get("remaining_downloads")
+        self._total = user.get("allowed_downloads")
         self._resets_utc = _utc_seconds(user.get("reset_time_utc"))  # not every reply has it
+        self._tell(user)
+
+    def _tell(self, reply: dict) -> None:
+        if isinstance(self.remaining, int):
+            self._told(self.remaining, self._total, _utc_seconds(reply.get("reset_time_utc")), reply.get("reset_time"))
 
     def fetch(self, tmdb_id: int, episode: Title,
               skip: Collection[str] = ()) -> Reference | None:
@@ -159,10 +169,13 @@ class OpenSubs:
         body = body if isinstance(body, dict) else {}
         left = body.get("remaining")
         self._resets_utc = _utc_seconds(body.get("reset_time_utc")) or self._resets_utc
+        if not self._token and isinstance(left, int) and isinstance(used := body.get("requests"), int):
+            self._total = left + used  # a refused request counts too, and makes `left` -1
         # the published API doesn't say which status means "limit reached"
         if response.status_code == 406 or (
                 response.status_code != 200 and isinstance(left, int) and left <= 0):
             self.remaining = 0
+            self._tell(body)
             raise QuotaReached(body.get("reset_time") or self._reset_time, self._resets_utc)
         if response.status_code in (401, 403) and not self._token:
             raise ServiceError(LOGIN_NEEDED)
@@ -172,6 +185,7 @@ class OpenSubs:
             self.remaining = left
         elif self.remaining is not None:
             self.remaining -= 1
+        self._tell(body)
         return str(link or "")
 
     def _read_file(self, link: str) -> str | None:

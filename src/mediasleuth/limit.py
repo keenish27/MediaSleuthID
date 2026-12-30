@@ -56,18 +56,23 @@ def reset_of(group: Mapping, batch: Mapping | None) -> Reset:
     return Reset(ended + left, True) if left else Reset(latest=ended + DAY_S)
 
 
-def _span(seconds: float) -> str:
+def span(seconds: float) -> str:
     hours, minutes = divmod(max(math.ceil(seconds / 60), 1), 60)
     return " and ".join(f"{many} {unit}{'' if many == 1 else 's'}" for many, unit in ((hours, "hour"), (minutes, "minute")) if many)
+
+
+def moment(reset: Reset, now: float) -> Markup:
+    """A reset that is still to come. The browser changes it to the reader's own clock time."""
+    return Markup('<time datetime="{}"{}>in {}{}</time>').format(
+        time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_whole_minute(reset.at))), Markup(" data-about") if reset.about else "",
+        "about " if reset.about else "", span(reset.at - now))
 
 
 def when_again(reset: Reset, now: float) -> Markup:
     """When files can be matched again, for a limit that hasn't reset yet."""
     if reset.at is None:
         return Markup("It resets once a day, but OpenSubtitles didn’t say when. You can press Match again to try.")
-    return Markup('You can match again <time datetime="{}"{}>in {}{}</time>.').format(
-        time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_whole_minute(reset.at))), Markup(" data-about") if reset.about else "",
-        "about " if reset.about else "", _span(reset.at - now))
+    return Markup("You can match again {}.").format(moment(reset, now))
 
 
 def message(reset: Reset, now: float) -> Markup:

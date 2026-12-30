@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .allowance import Allowance
 from .choosing import FILM_ICON, KEEP_A_DAY, picture, save_show, show_choices
 from .fix_pages import add_fix_pages
 from .history_pages import add_history_pages
@@ -157,9 +158,12 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         if problem := opensubtitles_problem():
             raise ServiceError(problem)
         source = OpenSubs(*(keys.get(name) for name in ("os_key", "os_user", "os_password")),
-                          client=client)
+                          client=client, told=allowance.learn)
         source.login()
         return source
+
+    allowance = Allowance(store, keys, make_source)
+    keys.on_other_account = allowance.forget
 
     model_folder = server.model or data_dir / "models" / MODEL
     busy = threading.Lock()  # a batch and moves never run together
@@ -403,12 +407,22 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         first, lines = opening(state)
         if state.matching and not state.names and (busy_with := [card.title for card in cards if card.busy]):
             first = replace(first, title=f"Matching {busy_with[0]}", now=after_name(first.now), about=busy_with[0])
+        says_left = not (state.keys or state.limit or state.limit_over)  # those messages say enough
+        if says_left and not state.matching:
+            allowance.check_soon()
         return page(request, "home.html", input_dir=input_dir, first=first, lines=lines, away=away,
                     sections=by_need(cards, bool(state.matching)),
                     alone=folders_of(alone, size_text, lengths.of(alone)),
                     ready=READY.get(ready, ""), working=bool(state.matching or state.moving or state.renaming),
-                    still=still, names_waiting=state.names_waiting, solved=solved(found_moves, fix_sets, store.history()),
+                    still=still, names_waiting=state.names_waiting,
+                    downloads=allowance.note() if says_left else None,
+                    checking=says_left and allowance.asking, solved=solved(found_moves, fix_sets, store.history()),
                     kept=seen_kept(found_moves, WAIT_FOR_KEPT_S), size_text=size_text)
+
+    @app.post("/downloads/check")
+    def check_downloads(back: Annotated[str, Form()] = ""):
+        allowance.check()
+        return RedirectResponse("/settings#keys" if back == "settings" else "/#new", 303)
 
     def on_review(away: bool = False) -> dict[str, tuple[Item, int]]:
         """Each file's item and section on Review. An outdated match is no match."""
@@ -811,7 +825,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
                     use_input, make_suggested, set_finished, enter_keys, make_tmdb, make_source)
     settings_page, save_keys = add_settings_pages(
         app, page, store, keys, not server.production, input_is_protected, speech_notice, model_folder,
-        runner.set_timer, make_tmdb, make_source)
+        runner.set_timer, make_tmdb, make_source, allowance)
     review_sections = add_review_pages(app, page, store, data_dir, make_tmdb, runner, moves, pictures,
                                         speech_notice)
     add_fix_pages(app, page, store, data_dir, make_tmdb, runner, fixes, missing_keys, pictures, may_open)

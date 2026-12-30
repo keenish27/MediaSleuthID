@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from .allowance import Allowance
 from .keys import NAMES, Keys
 from .opensubs import LoginRefused
 from .store import Store
@@ -51,7 +52,7 @@ SERVICES = {"tmdb": "TMDB", "opensubtitles": "OpenSubtitles"}
 def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
                        test_mode: bool, input_is_protected: Callable[[], bool], speech_notice: Callable[[], str],
                        model_folder: Path, set_timer: Callable[[], None],
-                       make_tmdb: Callable, make_source: Callable) -> tuple[Callable, Callable]:
+                       make_tmdb: Callable, make_source: Callable, allowance: Allowance) -> tuple[Callable, Callable]:
     """Returns what shows the list and what saves keys, for the forms that `web` answers."""
 
     def the_list(request: Request, checks=(), saved: str = "", error: str = ""):
@@ -61,7 +62,7 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
                              for choice in CHOICES.values()],
                     services=[(slug, name, bool(keys.get("tmdb_key" if slug == "tmdb" else "os_key")))
                               for slug, name in SERVICES.items()],
-                    speech_notice=speech_notice(), runs=len(store.batches()), checks=checks, saved=saved, error=error)
+                    speech_notice=speech_notice(), downloads=allowance.note(), runs=len(store.batches()), checks=checks, saved=saved, error=error)
 
     def one_page(request: Request, name: str, checks=(), status: int = 200, **problems: str):
         return page(request, "setting.html", status, slug=name, choice=CHOICES.get(name), service=SERVICES.get(name),

@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,6 +24,7 @@ class Keys:
         self._values: dict[str, str] = {}
         self.os_login = ""  # NO_LOGIN, NEEDS_LOGIN, or "" while not answered
         self.lost = False
+        self.on_other_account: Callable[[], None] = lambda: None  # the OpenSubtitles key or login was replaced or removed
 
     def __repr__(self) -> str:
         return f"<Keys: {len(self._values)} entered>"
@@ -33,16 +35,21 @@ class Keys:
     def set(self, name: str, value: str) -> None:
         if name not in NAMES:
             raise ValueError(f"Unknown key name: {name}")
+        before = self._values.get(name)
         self._values[name] = value
+        if name in ("os_key", "os_user") and before not in (None, value):
+            self.on_other_account()
 
     def forget(self, name: str) -> None:
-        self._values.pop(name, None)
+        if self._values.pop(name, None) and name in ("os_key", "os_user"):
+            self.on_other_account()
         if name == "os_key":
             self.os_login = ""  # the answer was about that key
 
     def clear(self) -> None:
         self._values.clear()
         self.os_login = ""
+        self.on_other_account()
 
     def answer(self, os_login: str) -> None:
         """Anything but the two answers changes nothing. A key that needs no login forgets the login."""

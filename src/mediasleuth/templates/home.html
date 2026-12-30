@@ -3,7 +3,7 @@
 {% set body = "home" %}
 {% block title %}Home{% endblock %}
 {% block tab %}{% if first.scene == "c" and working %}{% set doing = first.title.split(" ")[0] %}{{ tab(first.about or (doing if first.progress and first.progress[1] > 1), first.progress, doing, first.tab) }}{% else %}{{ super() }}{% endif %}{% endblock %}
-{% block refresh %}{% if working and not still %}{{ kit.live(5) }}{% endif %}{% endblock %}
+{% block refresh %}{% if (working or checking) and not still %}{{ kit.live(5) }}{% endif %}{% endblock %}
 {% macro press(action, cls="", label="") %}{% if action.post %}<form method="post" action="{{ action.to }}">{% for name, value in action.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="{{ cls or "btn" }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ action.label }}</button></form>{% else %}<a class="{{ cls or "btn" }}" href="{{ action.to }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ action.label }}</a>{% endif %}{% endmacro %}
 {% macro still_of(file) %}<img src="/input/picture?file={{ file.path|urlencode }}&amp;v={{ file.seen }}" alt="" width="320" height="180" loading="lazy">{% endmacro %}
 {% block page %}
@@ -13,6 +13,7 @@
 {% if lines %}<section class="needs" aria-labelledby="needs"><h2 id="needs">Also needs you</h2><ul>{% for line in lines %}<li>{{ kit.icon("needs-a-look") }}<span>{{ line.text|said }}{% if line.action %} {{ press(line.action, "aslink") }}{% endif %}{% if line.other %} {{ press(line.other, "aslink soft") }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
 {% if not away %}<section class="todo" aria-labelledby="new"><div class="hd2"><h2 id="new">In your Input folder</h2><span class="gh2">{% if working and still %}<a href="/">Turn on auto-refresh</a>{% elif working %}<a href="/?still=1">Turn off auto-refresh</a>{% endif %}<a class="ref" href="/{{ "?still=1" if working and still }}">{{ kit.icon("refresh") }}{{ "Refresh now" if working and still else "Refresh" }}</a></span></div>
 {% if working %}<p class="auto">The app carries on either way.</p>{% endif %}
+{% if downloads %}<div class="auto left"><span>{% if downloads.low %}{{ kit.icon("needs-a-look") }} {% endif %}{{ downloads.text|said }}</span>{% if downloads.can_check and not working %}<form method="post" action="/downloads/check"><button class="aslink" aria-label="Check now: subtitle downloads left">Check now</button></form>{% endif %}</div>{% endif %}
 {% set seen = namespace(folders=[], n=0, busy=false) %}{% for title, jobs in sections %}{% if title %}<h3 class="jg">{{ title }}</h3>{% endif %}
 <ul class="jobs">{% for job in jobs %}{% set seen.n = seen.n + 1 %}{% set first_folder = job.folders[0].name %}<li class="job j-{{ job.kind }}{{ " busy" if job.busy else " waits" if job.waits }}"{% if first_folder not in seen.folders %} id="c-{{ first_folder }}"{% set seen.folders = seen.folders + [first_folder] %}{% endif %}><div class="poster">{{ still_of(job.files[0]) }}{% if job.busy %}{{ glass() }}{% endif %}</div>
 <div class="tx"><h3{% if job.busy and not seen.busy %} id="working"{% set seen.busy = true %}{% endif %}>{{ kit.name(job.title) }}</h3>

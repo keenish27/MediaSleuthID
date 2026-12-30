@@ -4,6 +4,7 @@
 {% block title %}Settings{% endblock %}
 {% macro line(name, value, to, button="Edit", note="", tip="") %}<li><span><b>{{ name }}</b>{% if tip %} {{ tip }}{% endif %}</span><span class="val">{{ value }}{% if note %} <span class="sub">{{ note }}</span>{% endif %}</span><a class="btn" href="{{ to }}" aria-label="{{ button }}{% if name not in button %}: {{ name }}{% endif %}">{{ button }}</a></li>{% endmacro %}
 {% macro choice(slug, note="") %}{% for one, value in choices if one.slug == slug %}{{ line(one.name, value, "/settings/" ~ slug, "Edit", note) }}{% endfor %}{% endmacro %}
+{% macro left_note() %}<span class="left">{% if downloads.low %}{{ kit.icon("needs-a-look") }} {% endif %}{{ downloads.text|said }}{% if downloads.can_check %} <button class="aslink" form="check" aria-label="Check now: subtitle downloads left">Check now</button>{% endif %}</span><span class="sub">{{ server.keys_kept }}</span>{% endmacro %}
 {% block page %}
 {% call top("Settings") %}<p class="lead">Each button opens one setting.</p>{% endcall %}
 {% if error or saved or checks or keys_lost %}<div class="notes"><div class="w">
@@ -19,7 +20,7 @@
 {{ choice("movies") }}</ul></section>
 <section id="matching" aria-labelledby="mt"><h2 id="mt">Matching</h2><ul class="rows2">{{ choice("listening", speech_notice|said ~ "." if speech_notice) }}{{ choice("likely") }}{{ choice("limit") }}</ul>
 <p class="hint">What the app read and heard in a file is saved, so matching again is quick. It goes once the file has been gone from Input and Finished for 90 days. Subtitles not used for 90 days go too, and can be downloaded again. History stays.</p></section>
-<section aria-labelledby="keys"><h2 id="keys">Keys</h2><ul class="rows2">{% for slug, name, there in services %}{{ line(name, "Entered" if there else "Not entered", "/settings/" ~ slug, "Edit" if there else "Add key", server.keys_kept if there) }}{% endfor %}</ul></section>
+<section aria-labelledby="keys"><h2 id="keys">Keys</h2><ul class="rows2">{% for slug, name, there in services %}{{ line(name, "Entered" if there else "Not entered", "/settings/" ~ slug, "Edit" if there else "Add key", (left_note() if slug == "opensubtitles" and downloads else server.keys_kept) if there) }}{% endfor %}</ul>{% if downloads and downloads.can_check %}<form method="post" action="/downloads/check" id="check"><input type="hidden" name="back" value="settings"></form>{% endif %}</section>
 <section aria-labelledby="look"><h2 id="look">Look</h2><ul class="rows2">{{ line(kit.look.name, kit.look.line, "/settings/look", "Choose look") }}</ul></section>
 <section aria-labelledby="login"><h2 id="login">Login</h2><ul class="rows2">{{ line("Username", request.state.user, "/settings/username", "Change username") }}
 {{ line("Password", "Never shown", "/settings/password", "Change password") }}

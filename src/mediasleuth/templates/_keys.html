@@ -25,7 +25,7 @@
 <li>Copy its API key and paste it below.</li></ol></details>
 {{ key("os_key", "OpenSubtitles key", problem) }}
 <fieldset class="oslog"{% if ask %} aria-describedby="os_login-problem"{% endif %}><legend>Can this key download without a login?</legend>
-<p>OpenSubtitles calls this anonymous downloads. You turn it on for each key, on {{ out("your OpenSubtitles API page", "https://www.opensubtitles.com/en/consumers") }}.</p>
+<p>OpenSubtitles calls this anonymous downloads. You turn it on for each key, on {{ out("your OpenSubtitles API page", "https://www.opensubtitles.com/en/consumers") }}. Your daily limit can be different with and without a login.</p>
 {% if ask %}<p class="wrong" id="os_login-problem">{{ kit.icon("problem") }}<span>{{ ask }}</span></p>{% endif %}
 <div class="answers"><div class="ans"><label class="pickl"><input type="radio" name="os_login" value="none"{% if os_login == "none" and not needs %} checked{% endif %}{% if ask %} autofocus{% endif %}><span><b>Yes, I turned that on</b>Nothing more to enter.</span></label></div>
 <div class="ans"><label class="pickl"><input type="radio" name="os_login" value="needed"{% if needs %} checked{% endif %}><span><b>No, or I’m not sure</b>Enter your OpenSubtitles username and password.</span></label>

@@ -72,6 +72,9 @@ on the Settings page each time it starts. Everything else is kept in `data/`.
 
 You need a free [TMDB](https://www.themoviedb.org/settings/api) key, and a free
 [OpenSubtitles](https://www.opensubtitles.com/en/consumers) account and key.
+OpenSubtitles limits downloads by the day. Home and Settings say how many are left and, once known, when
+that resets. Without a login, the app learns the number from its first download. The limit can be
+different with and without a login.
 
 ### Your login
 
