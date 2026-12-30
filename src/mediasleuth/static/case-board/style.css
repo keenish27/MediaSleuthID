@@ -272,3 +272,7 @@ th{font:400 16px var(--display);color:var(--muted);padding:18px 14px 8px 0;borde
 @media (min-width:701px) and (max-width:1040px){.rtop.slim .art{width:39%!important}}
 /* The light line between files, the tint of linked ones, and the header's height on Home */
 :root{--slimh:224px;--slimy:12%;--pair:light-dark(#f6ecd5,#2b3a39)}
+:root{--bareh:236px;--barea:166px}
+/* The tabs hang down over the header here, so except on a phone its scene is smaller and stays below them. */
+@media (min-width:701px){body:not(.nomenu) .slim:is(.b-a,.b-b,.b-d,.b-e) .art picture img{transform:scale(.72);transform-origin:100% 100%;mask-image:linear-gradient(90deg,#0000,#000 12%),linear-gradient(#0000,#000 16%);mask-composite:intersect}}
+@media (min-width:701px) and (max-width:1040px){:root{--bareh:228px;--barea:150px}}

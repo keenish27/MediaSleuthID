@@ -72,7 +72,9 @@
 {% elif not folder %}
 {% call top("Fix names", "", "top-fix") %}<p class="lead">For a show that is already in your library.</p>{% endcall %}
 {% call act("Choose the show to check", "Nothing is renamed until you approve it.") %}<a class="btn main" href="/browse?use=names">Choose a show’s folder</a>{% endcall %}
-{{ alerts() }}<div class="w ph2"><div class="sheet"><h2>Some episodes go by the wrong name</h2><p>The app looks inside each file, finds the ones with another episode’s name, and shows you the right names.</p></div></div>
+{{ alerts() }}<div class="w ph2"><div class="sheet"><h2>Some episodes go by the wrong name</h2><ol class="fixhow"><li>{{ kit.icon("rename") }}<b>Choose the show’s folder</b><p>The one that holds its season folders.</p></li>
+<li>{{ kit.icon("match") }}<b>The app looks inside each file</b><p>It reads the titles and credits, and listens to the dialogue.</p></li>
+<li>{{ kit.icon("review") }}<b>You approve the new names</b><p>You can undo them later in History.</p></li></ol></div></div>
 {% elif away %}
 {% call top(title(), "", "top-fix") %}{{ about() }}{% endcall %}
 {% call act(away|said, "If the folder has another place now, choose it again." if "reach" in away else "") %}<a class="btn second" href="{{ others }}">Choose another show’s folder</a><a class="btn main" href="/fix">Try again</a>{% endcall %}

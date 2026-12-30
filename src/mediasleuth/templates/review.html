@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, msg, still, count, to_keys with context %}
+{% from "_kit.html" import top, act, msg, still, count, to_keys with context %}
 {% set body = "review" ~ (" away" if away) %}
 {% block title %}Review matches{% endblock %}
 {% block page %}
 {% if not sections and not away %}
-{% call strip("e") %}<h1>Nothing to review</h1><p class="lead">When files have been matched, you approve them here.</p>{% endcall %}
+{% call top("Nothing to review", "", "top-empty") %}<p class="lead">When files have been matched, you approve them here.</p>{% endcall %}
 {% call act(error or "No files are waiting") %}<a class="btn main" href="/">Go to Home</a>{% endcall %}
 {{ notes() }}
 {% else %}

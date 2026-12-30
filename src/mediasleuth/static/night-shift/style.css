@@ -253,3 +253,7 @@ body:has(.parts) .top{background:var(--sky)}.parts .steps{color-scheme:dark;back
 .slim{--sx:42%}.slim.b-a,.slim.b-c{--sx:46%}
 /* The light line between files, the tint of linked ones, and the header's height on Home */
 :root{--slimh:234px;--slimy:0%;--hair:light-dark(#dcd3d6,#2c3a66);--pair:light-dark(#e8ebf8,#1f2d5c)}
+:root{--bareh:222px;--barea:206px}
+@media (min-width:701px) and (max-width:1040px){:root{--bareh:180px;--barea:160px}.rtop.bare .art{right:0}}
+.bare .art picture{mask-image:linear-gradient(90deg,#0000,#000 10%)!important}
+@media (max-width:700px){:root{--barew:84px}.bare .art picture img{width:84px!important;object-fit:cover;object-position:16% 50%}.hist .bare .art picture img{object-position:83% 50%}}

@@ -58,7 +58,7 @@ def test_every_icon_and_picture_the_templates_name_exists(slug):
     kit = Kit(look_of(slug))
     text = "\n".join(path.read_text() for path in (PACKAGE / "templates").glob("*.html"))
     icons = set(re.findall(r'kit\.icon\("([a-z-]+)"', text))
-    art = set(re.findall(r'"((?:review-|top-|obj-|scene-)[a-z]+)"', text)) | {
+    art = set(re.findall(r'"((?:review-|top-|obj-|scene-)[a-z-]+)"', text)) | {
         f"band-{scene}" for scene in re.findall(r'strip\("([a-z])"', text)}
     assert icons and art
     for name in icons:
@@ -187,3 +187,11 @@ def test_pages_say_which_look_they_wear(site, look):  # noqa: F811
     site.store.set_setting("look", look)
     assert f'<html lang="en" data-look="{look}">' in site.get("/settings").text
     assert f'[data-look="{look}"]' in site.get("/static/app.css").text
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+@pytest.mark.parametrize("name", ["top-empty", "top-hist-empty", "top-lost"])
+def test_the_empty_scenes_have_a_dark_version_that_is_well_formed(slug, name):
+    from xml.etree import ElementTree
+    for path in (f"{name}.svg", f"{name}-dark.svg"):
+        assert ElementTree.parse(STATIC / slug / "art" / path).getroot().tag.endswith("svg")

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, msg, count with context %}
+{% from "_kit.html" import top, act, msg, count with context %}
 {% set current = "History" %}
 {% set body = "hist" %}
 {% set busy = moves.running or fixes.running %}
@@ -19,7 +19,7 @@
 
 {% block page %}
 {% if not (any or others or kept or missing or away) %}
-{% call strip("e") %}<h1>History</h1><p class="lead"><strong>Nothing solved yet.</strong> Nothing has been moved or renamed yet. When it has, you can undo it here.</p>{% endcall %}
+{% call top("History", "", "top-hist-empty") %}<p class="lead"><strong>Nothing solved yet.</strong> Nothing has been moved or renamed yet. When it has, you can undo it here.</p>{% endcall %}
 {% call act("No files moved or renamed") %}<a class="btn main" href="/">Go to Home</a>{% endcall %}
 {% else %}
 {% call top("History", "", "top-hist") %}<p class="lead">Each group is one time you moved or renamed files. Open a group to see its files or undo them. Undo works until a file changes or you clear the history.</p>{% endcall %}
