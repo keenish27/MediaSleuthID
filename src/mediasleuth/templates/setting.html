@@ -4,7 +4,7 @@
 {% from "_looks.html" import picker with context %}
 {% set current = "Settings" %}{% set body = "settings" %}
 {% set title = choice.name if choice else service or {"look": "Look", "accuracy": "Accuracy test"}[slug] %}
-{% set about = choice.about if choice else {"tmdb": "A free database of shows and movies. The app needs it.", "opensubtitles": "Optional. The backup for TV shows, and the only source of subtitles for movies.", "look": "Changes colors, lettering and pictures. Everything works the same.", "accuracy": "Checks how often the app is right, with files whose answers are known."}[slug] %}
+{% set about = choice.about if choice else {"tmdb": "A free database of shows and movies. The app needs it.", "opensubtitles": "Optional. The backup for TV shows, and the only source of subtitles for movies." if uses_subvault() else "The only source of subtitles while Subvault is off.", "look": "Changes colors, lettering and pictures. Everything works the same.", "accuracy": "Checks how often the app is right, with files whose answers are known."}[slug] %}
 {% block title %}{{ title }}{% endblock %}
 {% macro option(value, words, on) %}<label class="pickl"><input type="radio" name="value" value="{{ value }}"{% if on %} checked{% endif %}><span><b>{{ words[0] }}</b>{{ kit.path(words[1]) if slug == "movies" else words[1] }}</span></label>{% endmacro %}
 {% macro os_card() %}<div class="sheet"><h3>{{ kit.icon("key") }}Your key</h3>{{ keys.opensubtitles("", problems.login, problems.ask) }}</div>{% endmacro %}

@@ -39,7 +39,12 @@ CHOICES = {choice.slug: choice for choice in (
     Choice("likely", "confirm_likely", "Use subtitles to confirm Likely matches",
            "Subtitles can turn a Likely match into a Strong one.",
            ("On", "Takes longer, and can use more OpenSubtitles downloads."),
-           ("Off", "Subtitles are downloaded only when nothing else fits.")),
+           ("Off", "OpenSubtitles is kept for files that would be Unsure.")),
+    Choice("subvault", "use_subvault", "Subvault",
+           "A free source of subtitles for TV shows. It needs no key.",
+           ("On", "The app asks it first. It gets the show’s TheTVDB number, season and episode, never file names."),
+           ("Off", "The app doesn’t contact it. TV shows then need an OpenSubtitles key for subtitles. "
+                   "Ones already saved are still used.")),
     Choice("limit", "continue_waiting", "Carry on when the download limit resets",
            "OpenSubtitles allows a number of downloads a day. Files that need more wait.",
            ("On", "The app matches waiting files by itself after the reset. It never moves anything. "

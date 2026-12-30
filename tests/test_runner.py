@@ -1222,3 +1222,20 @@ def test_without_a_key_a_file_ends_unsure_and_notes_that_one_could_help(world):
     with_free(world, NoneFor(*range(1, 16)), key=False)
     [row] = world.store.review_rows()
     assert row.result.reason != WAITING and not row.result.strong and row.group["wants_key"] and not row.group["stopped"]
+
+
+def test_opensubtitles_settles_what_subvault_leaves_unsure(world):
+    world.tmdb = FakeTmdb(overviews=False)
+    world.add(f"{D1}/a.mkv", 3)
+    world.store.save_reference(7589, "S04E03", talk(70), "Subvault wrong [x]")
+    with_free(world, NoneFor(*range(1, 20)))
+    [found] = [r.result for r in world.store.review_rows()]
+    assert found.episode.number == 3 and "S04E03" in world.source.fetched + world.source.others
+
+
+def test_subvault_is_not_asked_when_it_is_off(world):
+    free = FakeSource()
+    world.add(f"{D1}/a.mkv", 1)
+    world.store.set_setting("use_subvault", "0")
+    with_free(world, free)
+    assert free.fetched == [] and world.source.fetched

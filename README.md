@@ -79,8 +79,9 @@ and older shows.
 When a file's own clues aren't enough, the app downloads subtitles and compares them with what is said in the file.
 
 1. **Subvault** (formerly Gestdown) comes first for TV shows. It needs no key. It gets the show's TheTVDB number, season
-   and episode, never file names.
-2. **OpenSubtitles** is the backup for shows, and the only source for movies. The app uses it only if you add a key.
+   and episode, never file names. You can turn it off in Settings.
+2. **OpenSubtitles** is the backup for shows, and the only source for movies. The app uses it only if you add a
+   key: when Subvault has no subtitles for an episode, or when they leave a match Unsure.
 
 OpenSubtitles limits downloads by the day. Home and Settings say how many are left and, once known, when
 that resets. Without a login, the app learns the number from its first download. The limit can be

@@ -186,7 +186,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         return server.folder_name if server.production and folder == server.videos.resolve() else folder.name or str(folder)
 
     templates.env.globals.update(mode=server.mode, looks=LOOKS, server=server, called=called,
-                                 has_os_key=lambda: bool(keys.get("os_key")))
+                                 has_os_key=lambda: bool(keys.get("os_key")), uses_subvault=lambda: store.is_on("use_subvault"))
     app = FastAPI(title="MediaSleuthID", docs_url=None, redoc_url=None, openapi_url=None)
     app.router.route_class = _LongFormRoute
     app.state.login = login

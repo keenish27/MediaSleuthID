@@ -137,3 +137,30 @@ def test_a_second_look_never_uses_the_service_with_a_limit(desk):
     assert downloads.confirm(SHOW, ONE, copy=False) is None
     assert downloads.confirm(SHOW, ONE, copy=True).release == "Free two"
     assert downloads.confirm(SHOW, ONE, copy=True) is None and not keyed.asked
+
+
+def test_opensubtitles_backs_up_an_episode_once(desk):
+    keyed = Source(KEYED)
+    desk.store.save_reference(SHOW, ONE.code, talk(1), "Subvault DVDRip [x]")
+    downloads = desk.open(Source(), keyed)
+    assert downloads.back_up(SHOW, ONE).release == "Keyed one"
+    assert downloads.back_up(SHOW, ONE) is None and len(keyed.asked) == 1
+
+
+def test_no_backup_without_a_key(desk):
+    downloads = desk.open(Source(FREE))
+    assert downloads.back_up(SHOW, ONE) is None and downloads.stopped is None
+
+
+def test_a_backup_at_the_limit_says_so(desk):
+    downloads = desk.open(Source(FREE), Source(QuotaReached("5 hours")))
+    with pytest.raises(StopDownloads):
+        downloads.back_up(SHOW, ONE)
+    assert downloads.stopped == LIMIT_REACHED
+
+
+def test_a_second_backup_only_when_versions_contradict_each_other(desk):
+    keyed = Source(KEYED, Reference(talk(2), "Keyed two"), Reference(talk(3), "Keyed three"))
+    downloads = desk.open(Source(), keyed)
+    given = [downloads.back_up(SHOW, ONE, second) for second in (False, False, True, True)]
+    assert [one and one.release for one in given] == ["Keyed one", None, "Keyed two", None]

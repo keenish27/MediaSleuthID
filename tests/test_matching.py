@@ -930,3 +930,83 @@ def test_a_short_piece_contradicts_nothing():
     piece = Reference("\n\n".join(talk(3).split("\n\n")[:20]), "Foreign lines")
     [found] = matched({"a": 1}, {"S01E01": [FIRST]}, More(S01E01=[piece])).results
     assert found.likely and found.episode.number == 1
+
+
+# --- when the first service doesn't settle a file
+
+WRONG = Reference(talk(70), "Wrong")
+
+
+def test_another_version_is_tried_when_none_fits_any_file():
+    """Nothing points to the episode, so only its misfit gives it away."""
+    more = More(S01E03=[Reference(talk(3), "Right"), Reference(another(3), "Right too")])
+    [found] = matched({"a": 3}, {f"S01E0{n}": [Reference(talk(n if n != 3 else 70), f"R{n}")] for n in range(1, 5)}, more).results
+    assert found.strong and found.episode.number == 3
+
+
+def test_a_version_that_fits_another_file_is_no_misfit():
+    more = More()
+    listed = {"S01E01": [FIRST, SECOND], "S01E02": [WRONG]}
+    matched({"a": 1, "b": 4}, listed, more)
+    assert "S01E01" not in [code for code, _ in more.asked]
+
+
+def test_looking_for_a_version_that_fits_ends():
+    more = More(**{f"S01E0{n}": [Reference(talk(n * 100 + k), f"{n}-{k}") for k in range(20)] for n in range(1, 5)})
+    matched({"a": 50}, {"S01E01": [WRONG]}, more)
+    assert len(more.asked) <= 10
+
+
+def backed(files, listed, *found, skip_likely=True, more=None):
+    asked, found = [], list(found)
+
+    def backup(episode, contradicted):
+        asked.append(episode.code)
+        given = found.pop(0) if found else None
+        if given is StopDownloads:
+            raise StopDownloads
+        return given
+    outcome = match_with_downloads({name: clues(talk(n)) for name, n in files.items()}, PLAIN, listed, lambda episode: None,
+                                   skip_likely, fetch_other=lambda episode: None, confirm=more or More(), backup=backup)
+    return outcome, asked
+
+
+def test_a_strong_match_needs_no_backup():
+    assert backed({"a": 1}, {"S01E01": [FIRST, SECOND]})[1] == []
+
+
+def test_a_likely_match_uses_the_backup_only_if_the_user_wants():
+    outcome, asked = backed({"a": 1}, {"S01E01": [FIRST]}, SECOND)
+    assert outcome.results[0].likely and asked == []
+    outcome, asked = backed({"a": 1}, {"S01E01": [FIRST]}, SECOND, skip_likely=False)
+    assert outcome.results[0].strong and asked == ["S01E01"]
+
+
+def test_an_unsure_match_uses_the_backup():
+    """The two versions contradict each other, and the backup's agrees with one."""
+    outcome, asked = backed({"a": 1}, {"S01E01": [FIRST, WRONG]}, SECOND)
+    assert outcome.results[0].strong and asked == ["S01E01"]
+
+
+def test_a_misfit_is_backed_up_when_the_first_service_has_no_more():
+    outcome, asked = backed({"a": 1}, {"S01E01": [WRONG]}, FIRST)
+    assert not outcome.results[0].likely and asked == ["S01E01"] * 2  # one against one settles nothing
+    outcome, asked = backed({"a": 1}, {"S01E01": [WRONG]}, FIRST, SECOND)
+    assert outcome.results[0].strong and asked == ["S01E01"] * 2
+
+
+def test_the_backup_is_asked_after_the_first_service():
+    outcome, asked = backed({"a": 1}, {"S01E01": [WRONG]}, more=More(S01E01=[FIRST, SECOND]))
+    assert outcome.results[0].strong and asked == []
+
+
+def test_at_most_two_backups_for_a_file():
+    listed = {f"S01E0{n}": [Reference(talk(n * 10), f"R{n}")] for n in range(1, 5)}
+    assert len(backed({"a": 50}, listed, *(Reference(talk(n), str(n)) for n in range(61, 69)))[1]) == 2
+
+
+@pytest.mark.parametrize("listed, kind", [([WRONG], "waiting"), ([FIRST], "likely")])
+def test_at_the_limit_an_unsure_file_waits_and_a_likely_one_stays(listed, kind):
+    outcome, _ = backed({"a": 1}, {"S01E01": listed}, StopDownloads, skip_likely=False)
+    [found] = outcome.results
+    assert found.likely == (kind == "likely") and (found.reason == "Waiting for subtitles") == (kind == "waiting")

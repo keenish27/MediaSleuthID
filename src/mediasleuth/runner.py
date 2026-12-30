@@ -385,7 +385,7 @@ class Runner:
             else:
                 log(f"Skipped {group.title}: {group.problem}")
 
-        downloads = Downloads(self._make_free, self._make_source, self._has_key(), self._store, log)
+        downloads = Downloads(self._make_free if self._store.is_on("use_subvault") else None, self._make_source, self._has_key(), self._store, log)
         try:
             self._work_through(batch_id, groups, tmdb, downloads, log, fetch_all, only)
         finally:
@@ -477,22 +477,24 @@ class Runner:
         self._begin(COMPARE)
         self._store.set_progress(batch_id, len(group.files), len(group.files), "Comparing clues")
 
-        def fetch(episode: Episode, another: bool = False) -> Reference | None:
+        def get(ask: Callable, episode: Episode, *how) -> Reference | None:
             if not downloads.stopped:
                 self._store.set_progress(batch_id, 0, 0, f"Downloading subtitles for {episode.code}")
-            reference = downloads.fetch(group.tmdb_id, episode, another, named)
+            reference = ask(group.tmdb_id, episode, *how, named)
             if reference is not None and named(reference.release) in ([], [episode.code]):
                 _warn_about_cut(episode, reference.srt, log)
             return reference
 
         skip_likely = not self._store.is_on("confirm_likely")
         files = {f.key: clues[f.key] for f in group.files}
-        outcome = match_with_downloads(files, episodes, references, fetch, skip_likely,
+        outcome = match_with_downloads(files, episodes, references, lambda episode: get(downloads.fetch, episode, False),
+                                       skip_likely,
                                        downloads.unavailable(group.tmdb_id, episodes),
                                        group.show, whole_show,
-                                       lambda episode: fetch(episode, another=True),
+                                       lambda episode: get(downloads.fetch, episode, True),
                                        downloads.unavailable(group.tmdb_id, episodes, another=True),
-                                       (lambda episode, copy: downloads.confirm(group.tmdb_id, episode, copy, named)) if self._make_free else None)
+                                       lambda episode, copy: get(downloads.confirm, episode, copy),
+                                       lambda episode, second: get(downloads.back_up, episode, second))
         self._store.set_progress(batch_id, len(group.files), len(group.files), "Comparing clues")
         for code in sorted(outcome.misfiled):
             log(f"{code}: some subtitles listed for it seem to belong to another episode, so they "

@@ -61,7 +61,7 @@ def test_a_match_from_before_it_was_optional_can_be_matched_again(review):  # no
 def test_settings_show_the_order_and_no_problem(site):  # noqa: F811
     page = site.get("/settings").text
     first, second = row(page, "Subvault"), row(page, "OpenSubtitles")
-    assert "On" in first and "Nothing to enter" in first and "Add key" not in first
+    assert "On" in first and "No key needed" in first and "Add key" not in first
     assert "Optional, not added" in second and "Add key" in second
     assert "<svg" not in re.search(r"<li><span><b>2\. OpenSubtitles.*?</li>", page, re.S)[0]
     assert "never file names" in page
@@ -102,3 +102,13 @@ def test_fix_names_mentions_it_too(fix):  # noqa: F811
     assert HINT not in words(fix.page())
     fix.site.app.state.keys.forget("os_key")
     assert f"{HINT} the Unsure file." in words(fix.page())
+
+
+def test_subvault_can_be_turned_off(site):  # noqa: F811
+    assert 'href="/settings/subvault"' in site.get("/settings").text
+    page = site.post("/settings/subvault", data={"value": "0"}).text
+    assert "Off" in row(page, "Subvault") and "TV shows get no new subtitles without it or a key" in row(page, "Subvault")
+    assert "asks Subvault" not in page and "Now: Off" in site.get("/settings/subvault").text
+    site.app.state.keys.set("os_key", "K")
+    assert "get no new subtitles" not in site.get("/settings").text
+    assert "still get subtitles from Subvault" not in site.get("/settings/opensubtitles").text

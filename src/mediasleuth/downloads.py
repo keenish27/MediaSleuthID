@@ -8,6 +8,7 @@ from .limit import LIMIT_REACHED, Reset, forget, learn
 from .matching import SAME_TEXT, StopDownloads, dialogue_score
 from .models import Movie, NoUsableSubtitles, Reference, SubtitleSource, Title
 from .store import Store
+from .subvault import NAME as SUBVAULT
 from .tmdb import ServiceError
 
 ASK_AGAIN_S = 7 * 86400  # before asking again about an episode without usable subtitles
@@ -103,6 +104,20 @@ class Downloads:
         if not self._free or self._free.stopped or not copy and self._none_known(self._free, tmdb_id, episode, True):
             return None
         return self._ask(self._free, tmdb_id, episode, True, named, copy)
+
+    def back_up(self, tmdb_id: int, episode: Title, second: bool = False,
+                named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
+        """A first version from OpenSubtitles, or a `second`, if there is a key. Raises StopDownloads when it can't be
+        asked now."""
+        saved = self._store.get_references(tmdb_id, episode.code)
+        if (not self._keyed or self._none_known(self._keyed, tmdb_id, episode, bool(saved))
+                or sum(not r.release.startswith(SUBVAULT + " ") for r in saved) > second):
+            return None
+        reference = None if self._keyed.stopped else self._ask(self._keyed, tmdb_id, episode, bool(saved), named)
+        if reference is None and self._keyed.stopped:
+            self.stopped = self._keyed.stopped
+            raise StopDownloads
+        return reference
 
     def _ask(self, service: _Service, tmdb_id: int, episode: Title, another: bool,
              named: Callable[[str], Collection[str]] | None, copy: bool = False) -> Reference | None:
