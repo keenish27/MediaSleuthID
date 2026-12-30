@@ -14,7 +14,7 @@ from pathlib import PurePath
 from scipy.optimize import linear_sum_assignment
 
 from .models import Clue, Episode, FileClues, MatchResult, Reference, Title
-from .screen import credits_allow, credits_clue, credits_fit, title_clue, title_in_name
+from .screen import credits_allow, credits_clue, credits_fit, named_episodes, title_clue, title_in_name
 
 STRONG_DIALOGUE = 0.35
 STRONG_MARGIN = 0.15
@@ -79,6 +79,16 @@ def last_cue_seconds(srt: str) -> float | None:
     ends = [int(h) * 3600 + int(m) * 60 + int(s) + float(f"0.{fraction}")
             for h, m, s, fraction in _CUE_END.findall(srt)]
     return max(ends, default=None)
+
+
+def halves(srt: str) -> tuple[str, str]:
+    """The subtitles of two stories in one file, split at the middle of the time."""
+    end = last_cue_seconds(srt)
+    for cue in _CUE_HEADER.finditer(srt) if end else ():
+        h, m, s, fraction = cue.groups()
+        if int(h) * 3600 + int(m) * 60 + int(s) + float(f"0.{fraction}") >= end / 2:
+            return srt[:cue.start()], srt[cue.start():]
+    return srt, ""
 
 
 # --- scores
@@ -166,6 +176,8 @@ class _Table:
         self.word_count = {key: len(words(c.text)) for key, c in files.items()}
         self.show = show
         self.versions: dict[str, list[_Version]] = {}
+        self.misnumbered: dict[str, tuple[str, ...]] = {}  # whose subtitles were named as other episodes
+        self._elsewhere = Counter()  # how many of those were tried for each
         self.no_others: set[str] = set()  # episodes with no more versions to try
         self.unavailable: set[str] = set()  # episodes whose subtitles can't be had
         whole_show = whole_show or episodes
@@ -208,12 +220,27 @@ class _Table:
         if code not in self.by_code:
             return
         srt, name = (known, "") if isinstance(known, str) else (known.srt, known.release)
+        named = [e.code for e in named_episodes(name, self.regular)]  # sites can number episodes in another order
+        if named and code not in named:
+            self.misnumbered[code] = tuple(named)
+            self._elsewhere[code] += 1
+        if len(named) == 2:
+            for other, part in zip(named, halves(srt)):
+                self._add_version(other, part, False)
+        elif named:
+            self._add_version(named[0], srt, True)
+        else:
+            self._add_version(code, srt, title_in_name(name, self.by_code[code], self.regular, self.show))
+
+    def _add_version(self, code: str, srt: str, titled: bool) -> None:
+        if code not in self.by_code:
+            return
         sequences, versions = _sequences(srt), self.versions.setdefault(code, [])
         version = _Version(
             sequences, len(words(srt)),
             {key: _overlap(spoken, sequences) for key, spoken in self._spoken.items()},
             any(_overlap(sequences, v.sequences) >= SAME_TEXT for v in versions),
-            title_in_name(name, self.by_code[code], self.regular, self.show))
+            titled)
         version.misfiled = any(score >= self._enough(key) and self._ruled_out(key, code)
                                for key, score in version.scores.items())
         versions.append(version)
@@ -266,7 +293,10 @@ class _Table:
                          if any(v.misfiled for v in versions))
 
     def can_try_another(self, code: str) -> bool:
-        return 0 < len(self.versions.get(code, ())) < MAX_VERSIONS and code not in self.no_others
+        return 0 < self.tried(code) < MAX_VERSIONS and code not in self.no_others
+
+    def tried(self, code: str) -> int:
+        return len(self.versions.get(code, ())) + self._elsewhere[code]
 
     def _backed_up(self, key: str, code: str) -> bool:
         """Subtitles can be filed under the wrong episode, so one set isn't enough alone.
@@ -329,7 +359,7 @@ class _Table:
         """The likeliest other episodes, to compare before trusting a doubtful match."""
         others = [c for c in self.by_code if c in self.allowed(key) and c != code
                   and (c in self.compared or c not in self.unavailable
-                       and (c not in self.versions or self.can_try_another(c)))]
+                       and (not self.tried(c) or self.can_try_another(c)))]
         others.sort(key=lambda c: -self._rank_before_dialogue(key, c))
         return others[:OTHERS_TO_CHECK]
 
@@ -436,8 +466,7 @@ class _Table:
             disagree = disagree or not backed or max(disputes.values()) > 1
         if disagree:
             return "unsure", None, disagreement(said)
-        duration, runtime = self.files[key].duration_s, self.by_code[code].runtime_min
-        if duration and runtime and duration / 60 >= TOO_LONG * runtime:
+        if self._too_long(key, code):
             return "unsure", code, HOLDS_TWO
         alone = [c for c in naming if c.alone]
         if alone:
@@ -447,6 +476,10 @@ class _Table:
         by_subtitles = next((c for c in naming if c.kind == "subtitles"), None)
         return "likely", code, (f"{by_subtitles.detail}. Not confirmed." if by_subtitles
                                 else _LIKELY[naming[0].kind])
+
+    def _too_long(self, key: str, code: str) -> bool:
+        duration, runtime = self.files[key].duration_s, self.by_code[code].runtime_min
+        return bool(duration and runtime and duration / 60 >= TOO_LONG * runtime)
 
     def solve(self) -> list[MatchResult]:
         if not self.files or not self.episodes:
@@ -491,7 +524,7 @@ class _Table:
                     guess = only_left if key not in self.allow or only_left in self.allow[key] else None
                     fallback = ONLY_LEFT if guess else fallback
                 if max(self.dialogue[key].values()) >= STRONG_DIALOGUE:
-                    fallback = TOO_CLOSE
+                    fallback = HOLDS_TWO if guess and self._too_long(key, guess) else TOO_CLOSE
                 unread = file.problem if not file.spoken else None
                 code, reason = guess, reason or unread or fallback
             results.append(self._result(key, code, reason, verdict, clues[key]))
@@ -558,6 +591,8 @@ class Outcome:
     out_of_tries: frozenset[str] = frozenset()
     nothing_left: frozenset[str] = frozenset()  # and the others all have a sure match with another file
     misfiled: frozenset[str] = frozenset()  # episodes with subtitles that weren't theirs
+    misnumbered: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # and those their names gave
+    compared: frozenset[str] = frozenset()  # episodes that subtitles were found for
 
 
 def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
@@ -582,7 +617,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
     def not_compared(key: str) -> list[str]:
         return [e.code for e in episodes if e.code in table.allowed(key)
                 and e.code not in table.compared
-                and (e.code not in asked or table.can_try_another(e.code))]
+                and (table.can_try_another(e.code) if table.tried(e.code) else e.code not in asked)]
 
     def next_download(key: str) -> tuple[str, bool] | None:
         """An episode, and whether to get another version of its subtitles."""
@@ -590,7 +625,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         if result.strong or table.word_count[key] < FEWEST_WORDS:
             return None
         if check := table.next_check(key):
-            return check, check in table.versions
+            return check, table.tried(check) > 0
         if (skip_likely and result.likely) or table.settled(key):
             return None
         doubtful = table.doubtful(key)
@@ -598,7 +633,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         if doubtful and (not left or table.points_to(key, doubtful[0])):
             return doubtful[0], True
         code = max(left, key=lambda code: table.rank(key, code), default=None)
-        return (code, code in table.versions) if code else None
+        return (code, table.tried(code) > 0) if code else None
 
     stopped = False
     try:
@@ -631,7 +666,8 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
     nothing_left = frozenset(key for key in out_of_tries if taken.issuperset(not_compared(key))
                              and not table.next_check(key) and not table.doubtful(key))
     return Outcome(results, downloaded, stopped, {key: table.top_three(key) for key in files},
-                   out_of_tries - nothing_left, nothing_left, table.misfiled())
+                   out_of_tries - nothing_left, nothing_left, table.misfiled(), table.misnumbered,
+                   frozenset(table.versions) | frozenset(table.misnumbered))
 
 
 def verdict(result: MatchResult) -> str:

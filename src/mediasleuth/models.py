@@ -264,10 +264,10 @@ class SubtitleSource(Protocol):
     remaining: int | None
 
     def fetch(self, tmdb_id: int, episode: Title,
-              skip: Collection[str] = ()) -> Reference | None:
+              skip: Collection[str] = (), named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
         """Return the episode's or movie's subtitles, or None when none exist.
 
-        Releases named in `skip` are passed over.
+        Releases named in `skip` are passed over. `named` gives the codes of the episodes a release's name says it is.
 
         Raises NoUsableSubtitles when there are some but they can't be used.
         """

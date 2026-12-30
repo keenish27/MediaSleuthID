@@ -286,6 +286,9 @@ class Store:
             "SELECT srt, release FROM known_subtitles WHERE tmdb_id = ? AND code = ? ORDER BY id",
             tmdb_id, code)]
 
+    def saved_releases(self, tmdb_id: int) -> list[str]:
+        return [row["release"] for row in self._rows("SELECT release FROM known_subtitles WHERE tmdb_id = ?", tmdb_id)]
+
     def save_reference(self, tmdb_id: int, code: str, srt: str, release: str) -> None:
         self._write("INSERT OR IGNORE INTO known_subtitles (tmdb_id, code, srt, release, used_at) "
                     "VALUES (?, ?, ?, ?, ?)", tmdb_id, code, srt, release, time.time())

@@ -19,6 +19,7 @@ HOSTS = ("api.opensubtitles.com", "vip-api.opensubtitles.com")
 MAX_FILE_BYTES = 5 * 1024 * 1024
 RATE_LIMIT_WAIT_S = 10
 MIN_WORDS = 100  # anything shorter is an error page or a stub, not an episode
+MAX_PAGES = 10  # of a season's list
 MAX_FILES_PER_EPISODE = 2  # each one uses a download
 
 IN_SETTINGS = " Check it in Settings."  # left out where the login is entered
@@ -92,6 +93,7 @@ class OpenSubs:
         self._host = HOSTS[0]
         self._token: str | None = None
         self._last_call = float("-inf")
+        self._seasons: dict[tuple[int, int], list[dict]] = {}
 
     def login(self) -> None:
         """Without a username, only check the key; the service allows it fewer or more
@@ -121,10 +123,9 @@ class OpenSubs:
             self._told(self.remaining, self._total, _utc_seconds(reply.get("reset_time_utc")), reply.get("reset_time"))
 
     def fetch(self, tmdb_id: int, episode: Title,
-              skip: Collection[str] = ()) -> Reference | None:
+              skip: Collection[str] = (), named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
         """None means none exist. Raises NoUsableSubtitles when the files are no good."""
-        found = [entry for entry in self._search(tmdb_id, episode)
-                 if (entry.get("release") or "") not in skip]
+        found = self._candidates(tmdb_id, episode, skip, named)
         for chosen in found[:MAX_FILES_PER_EPISODE]:
             if self.remaining is not None and self.remaining <= 0:
                 raise QuotaReached(self._reset_time, self._resets_utc)
@@ -135,6 +136,38 @@ class OpenSubs:
         if found:
             raise NoUsableSubtitles
         return None
+
+    def _candidates(self, tmdb_id: int, episode: Title, skip: Collection[str],
+                    named: Callable[[str], Collection[str]] | None) -> list[dict]:
+        """The files to try, best first. A title in a file's name counts for more than the number it is listed under."""
+        def says(entry: dict) -> Collection[str]:
+            return named(entry.get("release") or "") if named else ()
+
+        def its_own(entries: list[dict]) -> list[dict]:
+            fits = [e for e in entries if episode.code in says(e) and (e.get("release") or "") not in skip]
+            return sorted(fits, key=lambda e: len(says(e)))  # one that holds only this episode comes first
+
+        listed = self._search(tmdb_id, episode)
+        silent = [e for e in listed if not says(e) and (e.get("release") or "") not in skip]
+        anothers = any(says(e) for e in listed) and not any(episode.code in says(e) for e in listed)
+        found = its_own(listed) + ([] if anothers else silent)
+        if found or named is None or isinstance(episode, Movie):
+            return found
+        return its_own(self._season(tmdb_id, episode.season))
+
+    def _season(self, tmdb_id: int, season: int) -> list[dict]:
+        """Every usable entry of a season, most downloaded first. It is asked for once."""
+        if (tmdb_id, season) not in self._seasons:
+            found, page, pages = [], 1, 1
+            while page <= min(pages, MAX_PAGES):
+                body = self._body(self._call("GET", "/subtitles", params={
+                    "languages": "en", "page": page, "parent_tmdb_id": tmdb_id, "season_number": season}))
+                found += [entry.get("attributes", {}) for entry in body.get("data", [])]
+                pages, page = body.get("total_pages") or 1, page + 1
+            usable = [a for a in found if self._complete(a)
+                      and (a.get("feature_details") or {}).get("season_number") == season]
+            self._seasons[tmdb_id, season] = sorted(usable, key=lambda a: -(a.get("download_count") or 0))
+        return self._seasons[tmdb_id, season]
 
     def _search(self, tmdb_id: int, episode: Title) -> list[dict]:
         """Usable entries, most downloaded first."""
@@ -148,7 +181,12 @@ class OpenSubs:
         return sorted(usable, key=lambda a: -(a.get("download_count") or 0))
 
     @staticmethod
-    def _usable(entry: dict, episode: Title) -> bool:
+    def _complete(entry: dict) -> bool:
+        return (not any(entry.get(flag) for flag in ("ai_translated", "machine_translated", "foreign_parts_only"))
+                and len(entry.get("files") or []) == 1)
+
+    @classmethod
+    def _usable(cls, entry: dict, episode: Title) -> bool:
         details = entry.get("feature_details") or {}
         if isinstance(episode, Movie):
             right = (str(details.get("feature_type")).lower() == "movie"
@@ -156,9 +194,7 @@ class OpenSubs:
         else:
             right = (details.get("season_number") == episode.season
                      and details.get("episode_number") == episode.number)
-        return (not any(entry.get(flag) for flag in
-                        ("ai_translated", "machine_translated", "foreign_parts_only"))
-                and len(entry.get("files") or []) == 1 and right)
+        return right and cls._complete(entry)
 
     def _request_download(self, file_id: int) -> str:
         response = self._call("POST", "/download", json={"file_id": file_id})

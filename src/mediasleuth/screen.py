@@ -18,6 +18,8 @@ _DIRECTOR = re.compile(r"direct\w{0,3}\s*by", re.IGNORECASE)
 _BOTH = re.compile(r"writ\w{2,4}\s*(and|&)\s*direct\w{0,3}\s*by|direct\w{0,3}\s*(and|&)\s*writ\w{2,4}\s*by", re.IGNORECASE)
 _OTHER = re.compile(r"produc|created|starring|music|edit(ed|or)|photograph|casting", re.IGNORECASE)
 _BETWEEN_NAMES = re.compile(r"\band\b|&|,|\bby\b", re.IGNORECASE)
+_APOSTROPHE = re.compile("['\u2018\u2019\u02bc`]")
+_NUMBER = re.compile(r"(?<![a-z0-9])(?:s\d+[ ._]?e\d+(?:-?e\d+)*|\d+x\d+)[a-z]?(?![a-z0-9])", re.IGNORECASE)
 _PART = re.compile(r"\s*\((part )?\d+\)\s*$", re.IGNORECASE)
 
 
@@ -71,6 +73,33 @@ def title_in_name(name: str, episode: Episode, episodes: list[Episode], show: st
     # a shorter title inside this one, as in "Harbor" and "Harbor Returns", is no rival
     return not any(title(e) in named and (title(e) == own or title(e) not in own)
                    for e in episodes if e.code != episode.code and title(e))
+
+
+def named_episodes(name: str, episodes: Iterable[Episode]) -> list[Episode]:
+    """The one or two episodes whose titles come right after the number in a subtitle file's name.
+
+    Empty when there is no title, or when it doesn't name one episode for certain.
+    """
+    number = _NUMBER.search(name)
+    if not number:
+        return []
+    rest = [plain for word in re.split(r"[\W_]+", _APOSTROPHE.sub("", name[number.end():])) if (plain := _plain(word))]
+    titles: dict[str, list[Episode]] = {}
+    for episode in episodes:
+        titles.setdefault(_plain(_PART.sub("", episode.title)), []).append(episode)
+    found: list[Episode] = []
+    while rest and len(found) < 2:
+        if found and rest[0] == "and":
+            rest = rest[1:]
+        lengths = [n for n in range(1, len(rest) + 1) if "".join(rest[:n]) in titles]
+        if not lengths:
+            break
+        title = "".join(rest[:lengths[-1]])
+        if len(titles[title]) > 1 or len(title) < _SHORT_TITLE:
+            return []
+        found += titles[title]
+        rest = rest[lengths[-1]:]
+    return found if len({e.code for e in found}) == len(found) else []
 
 
 def _same_person(a: str, b: str) -> bool:

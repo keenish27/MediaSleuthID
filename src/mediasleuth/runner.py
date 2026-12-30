@@ -26,6 +26,7 @@ from .reading import STILL_COPYING, add_reading, file_name
 from .reading_times import timed, weights
 from .review import is_movie, title_id
 from .scan import InputUnavailable, find_growing as find_growing_files, scan_input
+from .screen import named_episodes
 from .show_run import COMPARE, ShowRun, Whole
 from .store import Store
 from .tmdb import ServiceError, Tmdb
@@ -175,11 +176,11 @@ def _identify(folder: str, store: Store, tmdb: Tmdb
 
 
 def none_key(tmdb_id: int, code: str) -> str:
-    return f"no-subtitles:{tmdb_id}:{code}"
+    return f"no-subtitles-by-title:{tmdb_id}:{code}"
 
 
 def no_others_key(tmdb_id: int, code: str) -> str:
-    return f"no-other-subtitles:{tmdb_id}:{code}"
+    return f"no-other-subtitles-by-title:{tmdb_id}:{code}"
 
 
 @dataclass
@@ -204,18 +205,21 @@ class _Downloads:
         key = no_others_key if another else none_key
         return {e.code for e in episodes if self.store.get_cached(key(tmdb_id, e.code), ASK_AGAIN_S)}
 
-    def fetch(self, tmdb_id: int, episode: Title, another: bool = False) -> Reference | None:
-        """The episode's subtitles, or with `another`, a version that isn't saved yet."""
+    def fetch(self, tmdb_id: int, episode: Title, another: bool = False,
+              named: Callable[[str], Collection[str]] | None = None) -> Reference | None:
+        """The episode's subtitles, or with `another`, a version that isn't saved yet.
+
+        `named` gives the codes of the episodes that a release's name says it is.
+        """
         if self.stopped:
             raise StopDownloads
         try:
             if self.source is None:
                 self.source = self.make_source()
-            if another:
-                saved = {r.release for r in self.store.get_references(tmdb_id, episode.code)}
-                reference = self.source.fetch(tmdb_id, episode, saved)
-            else:
-                reference = self.source.fetch(tmdb_id, episode)
+            saved = {r.release for r in self.store.get_references(tmdb_id, episode.code)} if another else set()
+            if named:  # it can also be saved under another number
+                saved |= {release for release in self.store.saved_releases(tmdb_id) if episode.code in named(release)}
+            reference = self.source.fetch(tmdb_id, episode, saved, named)
         except ServiceError as error:
             self.stopped = str(error)
             self.log(self.stopped)
@@ -530,8 +534,9 @@ class Runner:
             return
         log(f"{group.title}: TMDB lists {len(episodes)} episodes")
         references = self._saved_references(group, episodes)
+        named = _namer(whole_show)
         for episode in episodes:
-            if episode.code in references:
+            if episode.code in references and named(references[episode.code][0].release) in ([], [episode.code]):
                 _warn_about_cut(episode, references[episode.code][0].srt, log)
 
         def progress(done: int, total: int, label: str) -> None:
@@ -547,8 +552,8 @@ class Runner:
         def fetch(episode: Episode, another: bool = False) -> Reference | None:
             if not downloads.stopped:
                 self._store.set_progress(batch_id, 0, 0, f"Downloading subtitles for {episode.code}")
-            reference = downloads.fetch(group.tmdb_id, episode, another)
-            if reference is not None:
+            reference = downloads.fetch(group.tmdb_id, episode, another, named)
+            if reference is not None and named(reference.release) in ([], [episode.code]):
                 _warn_about_cut(episode, reference.srt, log)
             return reference
 
@@ -564,8 +569,11 @@ class Runner:
             log(f"{code}: some subtitles listed for it seem to belong to another episode, so they "
                 "weren't used")
 
-        compared = references.keys() | set(outcome.downloaded)
-        missing = [e.code for e in episodes if e.code not in compared]
+        for code, others in sorted(outcome.misnumbered.items()):
+            log(f"{code}: some subtitles listed for it are named as {' and '.join(others)}, so they were compared as "
+                f"{'that' if len(others) == 1 else 'those'}")
+
+        missing = [e.code for e in episodes if e.code not in outcome.compared]
         if only is not None:  # a file that had been sure may now be contradicted, so save that too
             only = set(only) | {f.key for f, r in zip(group.files, outcome.results) if not r.strong}
         save(missing, outcome.results)
@@ -617,26 +625,30 @@ class Runner:
                    downloads: _Downloads, log) -> None:
         for group in groups:
             try:
-                episodes = chosen_episodes(group, tmdb)
+                episodes, named = chosen_episodes(group, tmdb), _namer(all_episodes(group, tmdb))
             except ServiceError as error:
                 log(f"{group.title}: {error}")
                 continue
-            saved = self._saved_references(group, episodes)
-            wanted = [e for e in episodes if e.code not in saved]
+            have = {code for own, versions in self._saved_references(group, episodes).items()
+                    for reference in versions for code in named(reference.release) or [own]}
+            wanted = [e for e in episodes if e.code not in have]
             log(f"{group.title}: {len(wanted)} episodes still need subtitles")
-            missing = [e.code for e in wanted]
             try:
                 for number, episode in enumerate(wanted):
                     self._store.set_progress(batch_id, number, len(wanted),
                                              f"Downloading subtitles for {episode.code}")
-                    reference = downloads.fetch(group.tmdb_id, episode)
+                    if episode.code in have:  # in the same file as an earlier one
+                        continue
+                    reference = downloads.fetch(group.tmdb_id, episode, named=named)
                     if reference is not None:
-                        missing.remove(episode.code)
-                        _warn_about_cut(episode, reference.srt, log)
+                        found = named(reference.release) or [episode.code]
+                        have.update(found)
+                        if found == [episode.code]:
+                            _warn_about_cut(episode, reference.srt, log)
                 self._store.set_progress(batch_id, len(wanted), len(wanted), "Downloads finished")
             except StopDownloads:
                 pass
-            self._save(batch_id, group, missing, downloads, [])
+            self._save(batch_id, group, [e.code for e in wanted if e.code not in have], downloads, [])
 
     def _saved_references(self, group: Group, episodes: list[Episode]
                           ) -> dict[str, list[Reference]]:
@@ -650,6 +662,11 @@ class Runner:
         self._store.save_results(batch_id, details, results)
         if results:
             self._store.save_review(batch_id, details, group.files, results)
+
+
+def _namer(whole_show: Iterable[Episode]) -> Callable[[str], list[str]]:
+    regular = [e for e in whole_show if e.season]
+    return lambda release: [e.code for e in named_episodes(release, regular)]
 
 
 def _details(group: Group, missing: list[str], downloads: _Downloads) -> dict:

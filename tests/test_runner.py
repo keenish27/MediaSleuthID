@@ -71,7 +71,7 @@ class FakeSource:
         self.fetched, self.others = [], []
         self.titled = False  # whether file names have the episode's title
 
-    def fetch(self, tmdb_id, episode, skip=()):
+    def fetch(self, tmdb_id, episode, skip=(), named=None):
         if self.error:
             raise self.error
         if self.remaining <= 0:
@@ -352,7 +352,7 @@ def test_no_new_run_is_suggested_when_only_matched_episodes_are_left(world):
         world.screen[f"{n:02d}.mkv"] = credits_on_screen(4, n)
     world.add(f"{D1}/z.mkv", 77)
     for n in range(11, 16):
-        world.store.set_cached(f"no-subtitles:7589:S04E{n}", {"none": True})
+        world.store.set_cached(f"no-subtitles-by-title:7589:S04E{n}", {"none": True})
     log = world.log(world.go())
     assert "z.mkv: No subtitles left to try for the episodes it could be" in log and "Run again" not in log
 
@@ -366,16 +366,16 @@ def test_five_tries_not_claimed_when_none_are_left(world):
 
 def test_episode_without_subtitles_is_remembered(world):
     world.add(f"{D1}/a.mkv", 3)
-    world.source.fetch = lambda tmdb_id, episode: None
+    world.source.fetch = lambda tmdb_id, episode, *_: None
     batch = world.go()
     assert "No subtitles exist for S04E03" in world.log(batch)
-    assert world.store.get_cached("no-subtitles:7589:S04E03", 1000) is not None
+    assert world.store.get_cached("no-subtitles-by-title:7589:S04E03", 1000) is not None
 
 
 def test_next_run_moves_past_episodes_without_subtitles(world):
     world.add(f"{D1}/a.mkv", 77)
     asked = []
-    world.source.fetch = lambda tmdb_id, episode: asked.append(episode.code)
+    world.source.fetch = lambda tmdb_id, episode, *_: asked.append(episode.code)
     world.go()
     world.go()
     assert len(asked) == len(set(asked)) == 10
@@ -386,7 +386,7 @@ def test_one_unusable_subtitle_file_does_not_stop_the_rest(world):
     world.add(f"{D1}/b.mkv", 4)
     fetch = world.source.fetch
 
-    def first_is_bad(tmdb_id, episode, skip=()):
+    def first_is_bad(tmdb_id, episode, skip=(), named=None):
         if episode.number == 3:
             raise NoUsableSubtitles
         return fetch(tmdb_id, episode, skip)
@@ -499,7 +499,7 @@ def test_warns_when_reference_length_differs(world):
     # talk() lasts under 4 minutes; stretch it to 22 for a 32-minute episode
     world.add(f"{D1}/a.mkv", 3)
     world.tmdb = FakeTmdb(runtime=32)
-    world.source.fetch = lambda tmdb_id, e: Reference(
+    world.source.fetch = lambda tmdb_id, e, *_: Reference(
         talk(e.number, seconds_per_cue=22 * 60 / 75), "Release")
     assert "may be a different cut" in world.log(world.go())
 
@@ -507,7 +507,7 @@ def test_warns_when_reference_length_differs(world):
 def test_no_warning_when_length_is_close(world):
     world.add(f"{D1}/a.mkv", 3)
     world.tmdb = FakeTmdb(runtime=32)
-    world.source.fetch = lambda tmdb_id, e: Reference(
+    world.source.fetch = lambda tmdb_id, e, *_: Reference(
         talk(e.number, seconds_per_cue=30 * 60 / 75), "Release")
     assert "different cut" not in world.log(world.go())
 
@@ -828,7 +828,7 @@ def test_no_second_version_is_remembered(world):
     world.store.save_reference(7589, "S04E03", talk(70), "Dud")  # matches nothing
     world.add(f"{D1}/a.mkv", 3)
     asked, fetch = [], world.source.fetch
-    world.source.fetch = lambda tmdb_id, episode, skip=(): (
+    world.source.fetch = lambda tmdb_id, episode, skip=(), named=None: (
         asked.append(skip) if skip else fetch(tmdb_id, episode))
     batch = world.go()
     world.go()

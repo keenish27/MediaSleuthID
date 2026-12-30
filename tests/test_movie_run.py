@@ -24,7 +24,7 @@ class MovieSource:
     def __init__(self):
         self.remaining, self.fetched = 20, []
 
-    def fetch(self, tmdb_id, movie, skip=()):
+    def fetch(self, tmdb_id, movie, skip=(), named=None):
         if self.remaining <= 0:
             raise QuotaReached("7 hours")
         self.remaining -= 1
