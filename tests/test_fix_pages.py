@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from helpers import talk, words
+from helpers import newest_group, talk, words
 from mediasleuth import fix_pages, mover
 from mediasleuth.library import read_show
 from mediasleuth.models import Episode, FileClues, MatchResult, Pick, VideoFile
@@ -641,7 +641,7 @@ def test_a_folder_that_is_gone_for_good_can_be_let_go(fix):
     fix.send(f"/fix/{one.id}/forget")
     page = fix.page()
     assert fix.files() == before and "Only partly renamed" not in page and "Names to fix" in page or "Match" in page
-    assert "No longer tracked" in fix.page("/history")
+    assert "No longer tracked" in newest_group(fix)
 
 
 def test_an_interrupted_set_can_be_let_go_too(fix):

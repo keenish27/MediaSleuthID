@@ -7,12 +7,14 @@
 {% block title %}History{% endblock %}
 {% macro how(why) %}{% if why == gone %} If you renamed it, give it back the name shown here, then press Undo.{% endif %}{% endmacro %}
 {% macro undo(moves, ids, text, label="") %}<form method="post" action="/history/{{ "undo" if moves else "undo-names" }}">{% for id in ids %}<input type="hidden" name="{{ "move" if moves else "set" }}" value="{{ id }}">{% endfor %}<button class="btn"{% if label %} aria-label="{{ label }}"{% endif %}>{{ text }}</button></form>{% endmacro %}
+{% macro finish(moves, to) %}<a href="{{ to }}">{{ "Finish moving" if moves else "Finish in Fix names" }}</a>{% endmacro %}
+{% macro toggle(group, word, text="") %}<a class="btn oc{{ " up" if word == "Close" }}" href="{{ link(open=group.key if word == "Open" else "") }}#t-{{ group.key }}" aria-label="{{ text or word }}{{ ":" if text }} {{ group.title }}, {{ group.when }}">{{ kit.icon("chevron") }}{{ text or word }}</a>{% endmacro %}
 {% macro shot(row) %}{% set file = row.move or row.file %}{% if pictured(file) %}<img src="/history/{{ "" if row.move else "names/" }}{{ file.id }}/picture.jpg" alt="" width="320" height="180" loading="lazy">{% else %}<span class="noart">{{ kit.icon("file") }}</span>{% endif %}{% endmacro %}
 {% macro ask(id, some, title) %}<div class="askdel" id="{{ id }}" popover role="dialog" aria-labelledby="{{ id }}-t"><form method="post" action="/history/delete-replaced">{% for move in some %}<input type="hidden" name="move" value="{{ move.id }}">{% endfor %}<h3 id="{{ id }}-t">{{ title }}</h3><p>This frees {{ size_text(some|sum(attribute="replace.size")) }} and can’t be undone. The {{ "file that took its name stays" if some|length == 1 else "files that took their names stay" }}.</p><div class="acts"><button type="button" class="btn" popovertarget="{{ id }}" popovertargetaction="hide" autofocus>Keep {{ "it" if some|length == 1 else "them" }}</button><button class="btn danger sure2">{{ kit.icon("delete") }}Delete{{ "" if some|length == 1 else " all " ~ some|length }}</button></div></form></div>{% endmacro %}
 {% macro line(row, group) %}<tr id="{{ row.key }}"><td class="pc">{{ shot(row) }}</td><td class="fi"><span class="mo lab">Old name</span> {{ kit.name(row.old.name) }}</td>
 <td class="ma"><span class="mo lab">New name</span> <b>{{ kit.name(row.new.name) }}</b>{% for note in row.notes %} <span class="sub">{{ note }}</span>{% endfor %}{% if row.nothing_back and row.undo and not row.why %} <span class="sub why3">The file it replaced is no longer kept, so Undo leaves nothing in its place.</span>{% endif %}{% if row.why and not group.stuck %} <span class="sub why3">Can’t undo. {{ row.why|said }}.{{ how(row.why) }}</span>{% endif %}
 <details class="dt"><summary>{{ kit.icon("chevron") }}Details</summary><div class="dd"><p>From {{ kit.path(row.old) }}</p><p>To {{ kit.path(row.new) }}</p>{% for sub in row.subtitles %}<p>Subtitle file: {{ sub.old.name }}, new name {{ sub.new.name }}</p>{% endfor %}<ul>{% for e in row.steps %}<li>{{ when(e.at) }}: <strong>{{ "Canceled" if e.action == "cancelled" else e.action|capitalize }}.</strong>{% if e.detail %} {{ e.detail }}{% endif %}</li>{% endfor %}</ul></div></details></td>
-<td class="ac">{% if row.undo and not row.why %}{{ undo(group.moves, row.undo, row.button, "" if row.linked else "Undo " ~ row.old.name) }}{% elif row.open %}<a href="{{ row.open }}">{{ "Finish moving" if group.moves else "Finish in Fix names" }}</a>{% endif %}</td></tr>
+<td class="ac">{% if row.undo and not row.why %}{{ undo(group.moves, row.undo, row.button, "" if row.linked else "Undo " ~ row.old.name) }}{% elif row.open %}{{ finish(group.moves, row.open) }}{% endif %}</td></tr>
 {% endmacro %}
 
 {% block page %}
@@ -20,7 +22,7 @@
 {% call strip("e") %}<h1>History</h1><p class="lead"><strong>Nothing solved yet.</strong> Nothing has been moved or renamed yet. When it has, you can undo it here.</p>{% endcall %}
 {% call act("No files moved or renamed") %}<a class="btn main" href="/">Go to Home</a>{% endcall %}
 {% else %}
-{% call top("History", "", "top-hist") %}<p class="lead">Each group is one time you moved or renamed files. You can undo it any time, as long as the file hasn’t changed and you haven’t cleared the history.</p>{% endcall %}
+{% call top("History", "", "top-hist") %}<p class="lead">Each group is one time you moved or renamed files. Open a group to see its files or undo them. Undo works until a file changes or you clear the history.</p>{% endcall %}
 {% if busy %}{% call act("Working", "This page updates by itself.") %}{% endcall %}{% endif %}
 {% if not busy and worked and not (moves.paused or fixes.paused) %}{% call act("Done. " ~ worked, "Your choices are kept." if then[1] == "/review" else "") %}<a class="btn main" href="{{ then[1] }}">{{ then[0] if then[1] == "/fix" or worked[:2] != "1 " else "Review it" }}</a>{% endcall %}{% endif %}
 {% if not busy and (error or moves.paused or fixes.paused or failed or slow) %}<div class="notes"><div class="w">
@@ -36,13 +38,13 @@
 {% if missing and not q %}<p class="onw">{{ count(missing|length, "replaced file is", "replaced files are") }} missing. <a href="#replaced">See which</a></p>{% endif %}
 {% if q %}<p class="onw" role="status"><strong>{% if count_found %}{{ count(count_found, "file") }} found{% else %}No file found{% endif %}</strong> for “{{ q }}”.{% if not count_found %} Try a part of its old or new name.{% endif %}</p>{% endif %}
 {% for group in groups %}{% set ids, able, of = group.undo %}
-<section class="sheet hg2" id="g-{{ group.key }}" aria-labelledby="t-{{ group.key }}"><div class="gh2h"><h2 id="t-{{ group.key }}">{{ group.title }} · {{ group.when }}</h2>
-{% if not group.rows %}<a class="btn" href="{{ link(open=group.key) }}#g-{{ group.key }}" aria-label="Open {{ group.title }}, {{ group.when }}">Open</a>{% elif not q and of > 1 and able %}{{ undo(group.moves, ids, "Undo all " ~ of if able == of else "Undo " ~ able ~ " of " ~ of) }}{% endif %}
-<p class="counts">{{ group.what }}</p></div>
+<section class="sheet hg2{{ "" if group.rows else " folded" }}" aria-labelledby="t-{{ group.key }}"><div class="gh2h"><h2 id="t-{{ group.key }}" tabindex="-1">{{ group.title }}&nbsp;· {{ group.when }}</h2>
+<p class="counts">{{ group.what }}</p>
+{% if not (q and group.rows) %}<div class="gb">{% if not group.rows %}{% if group.unfinished %}{{ finish(group.moves, "/moves" if group.moves else "/fix") }}{% endif %}{{ toggle(group, "Open") }}{% else %}{% if of > 1 and able %}{{ undo(group.moves, ids, "Undo all " ~ of if able == of else "Undo " ~ able ~ " of " ~ of) }}{% endif %}{{ toggle(group, "Close") }}{% endif %}</div>{% endif %}</div>
 {% if group.stuck %}{% call msg("problem", false) %}<p><strong>None of these can be undone now.</strong> {{ group.stuck|said }}.{{ how(group.stuck) }}</p>{% endcall %}{% endif %}
 {% if group.rows %}<table class="t2 names2 hs2"><thead><tr><th scope="col"><span class="vh">Picture</span></th><th scope="col">Old name</th><th scope="col">New name</th><th scope="col"><span class="vh">Action</span></th></tr></thead>
 {% for set, rows in group.rows|groupby(attribute="linked")|sort(reverse=true, attribute="0") %}{% if set %}{% for id, linked in rows|groupby(attribute="set") %}<tbody class="lk2">{% for row in linked %}{{ line(row, group) }}{% endfor %}</tbody>{% endfor %}{% else %}<tbody>{% for row in rows %}{{ line(row, group) }}{% endfor %}</tbody>{% endif %}{% endfor %}</table>
-{% if group.more %}<p class="acts"><a class="btn" href="{{ link(open=group.key, all=1) }}#g-{{ group.key }}">Show all {{ group.total }} files</a></p>{% endif %}{% endif %}</section>
+{% set long = not q and group.rows|length > long %}{% if group.more or long %}<p class="acts">{% if group.more %}<a class="btn" href="{{ link(open=group.key, all=1) }}#t-{{ group.key }}">Show all {{ group.total }} files</a>{% endif %}{% if long %}{{ toggle(group, "Close", "Close this group") }}{% endif %}</p>{% endif %}{% endif %}</section>
 {% endfor %}
 {% if pages > 1 %}<nav class="pager" aria-label="Pages">{% if number > 1 %}<a class="btn" href="{{ link(page=number - 1) }}">Newer</a>{% endif %}<span>Page {{ number }} of {{ pages }}</span>{% if number < pages %}<a class="btn" href="{{ link(page=number + 1) }}">Older</a>{% endif %}</nav>{% endif %}
 {% if kept or missing or away %}<section class="sheet" aria-labelledby="replaced"><h2 id="replaced">Replaced files</h2>

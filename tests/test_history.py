@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from helpers import words
+from helpers import newest_group, words
 from mediasleuth.models import Move
 from test_review import DISC, E1, E2, FOLDER, moved, review, site  # noqa: F401  (fixtures)
 from test_web import KEYS
@@ -44,7 +44,7 @@ def test_empty_history(review):  # noqa: F811
 def test_history_shows_both_locations(review):  # noqa: F811
     review.add("a.mkv")
     approve_all(review)
-    page = words(review.page("/history"))
+    page = words(newest_group(review))
     assert str(review.input / DISC / "a.mkv") in page
     assert str(review.finished / FOLDER / NAME.format(1)) in page and "Undo" in page
 
@@ -54,7 +54,7 @@ def test_undo_from_the_page(review):  # noqa: F811
     approve_all(review)
     send(review, "/history/undo", move=review.store.moves()[0].id)
     assert (review.input / DISC / "a.mkv").read_bytes() == b"a.mkv" * 100 and review.in_finished() == []
-    page = review.page("/history")
+    page = newest_group(review)
     assert "Undone" in page and 'name="move"' not in page and "a.mkv" in review.page("/review")
 
 
@@ -64,7 +64,7 @@ def test_undo_all_of_one_approval(review):  # noqa: F811
     review.add("a.mkv", E2)
     review.add("b.mkv", type(E1)(4, 3, "Title 3", "", None))
     approve_all(review)
-    page = review.page("/history")
+    page = newest_group(review)
     [button] = re.findall(r"<form[^>]*>(?:(?!</form>).)*Undo all 2.*?</form>", page, re.S)
     send(review, "/history/undo", move=re.findall(r'name="move" value="(\d+)"', button))
     assert review.in_finished() == [f"{FOLDER}/{NAME.format(1)}"]
@@ -84,7 +84,7 @@ def test_each_file_has_one_labelled_row(review):  # noqa: F811
     review.add("b.mkv", E2)
     approve_all(review)
     send(review, "/history/undo", move=review.store.moves()[0].id)
-    page = review.page("/history")
+    page = newest_group(review)
     assert page.count('<tr id="move-') == 2 and page.count("<h2") == 1
     assert "2 episodes of Atlantic Lighthouses, Season 4" in words(page)
     a, b = rows(page)["a.mkv"], rows(page)["b.mkv"]
@@ -100,7 +100,7 @@ def test_newest_approval_is_first(review):  # noqa: F811
     approve_all(review)
     review.add("b.mkv", E2)
     approve_all(review)
-    assert list(rows(review.page("/history"))) == ["b.mkv"]
+    assert list(rows(newest_group(review))) == ["b.mkv"]
     first = review.store.moves()[0].approval
     assert list(rows(review.page(f"/history?open=m{first}"))) == ["a.mkv"]
 
@@ -113,7 +113,7 @@ def test_file_approved_again_after_undo(review):  # noqa: F811
     assert [m.status for m in review.store.moves()] == ["undone", "moved"]
     page = review.page(f"/history?open=m{review.store.moves()[0].approval}")
     assert "ack in Input" not in page and "Undone, then approved again later" in words(page)
-    assert 'name="move"' not in page and review.page("/history").count('name="move"') == 1
+    assert 'name="move"' not in page and newest_group(review).count('name="move"') == 1
 
 
 def test_waiting_and_failed_moves_have_no_undo(review):  # noqa: F811
@@ -140,7 +140,7 @@ def test_undo_that_cannot_work_says_why(review):  # noqa: F811
     approve_all(review)
     (review.finished / FOLDER / NAME.format(1)).write_bytes(b"edited by another program")
     send(review, "/history/undo", move=review.store.moves()[0].id)
-    assert "Can't undo. The file was changed after it was moved" in words(review.page("/history"))
+    assert "Can't undo. The file was changed after it was moved" in words(newest_group(review))
     assert not (review.input / DISC / "a.mkv").exists()
 
 
@@ -249,7 +249,7 @@ def test_undo_after_replaced_file_is_deleted(review):  # noqa: F811
     send(review, "/history/delete-replaced", move=id)
     send(review, "/history/undo", move=id)
     assert (review.input / DISC / "a.mkv").exists() and not old.exists()
-    assert "no longer kept" in review.page("/history")
+    assert "no longer kept" in newest_group(review)
 
 
 @pytest.mark.parametrize("taken", [False, True])

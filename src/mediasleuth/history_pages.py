@@ -32,7 +32,7 @@ _REPLACED = "The file it had replaced "
 Ids = Annotated[list[int] | None, Form()]
 
 
-PAGE, SHOWN = 20, 50  # groups on a page, and files shown of a large group
+PAGE, SHOWN, LONG = 20, 50, 10  # groups on a page, files shown of a large group, and files before Close is at the end too
 WAIT = 0.7  # seconds for the drives to answer before the page opens without them
 NOT_MOVED = {"waiting": "Waiting to move", "copied": "Copied, not finished", "look": "Needs a look",
              "failed": "Not moved", "cancelled": "Canceled, not moved", "undoing": "Undo not finished"}
@@ -70,6 +70,10 @@ class Group:
             (one.id, _videos(one)) for one in self.sets if one.status == "done"]
         ids = [(id, many) for id, many in able if id not in stuck]
         return [id for id, _ in ids], sum(many for _, many in ids), sum(many for _, many in able)
+
+    @property
+    def unfinished(self) -> bool:
+        return any(move.status in OPEN_MOVES for move in self.moves) or any(one.status in OPEN_FIXES for one in self.sets)
 
     @property
     def total(self) -> int:
@@ -219,10 +223,8 @@ def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
         pages = max(1, -(-len(found) // PAGE))
         number = min(pages, max(1, number or (place or 0) // PAGE + 1))
         shown = found[(number - 1) * PAGE:number * PAGE]
-        if not q and place is None and number == 1 and shown:
-            open = shown[0].key
         room = sum(group.total for group in shown) if every else SHOWN
-        for group in shown:
+        for group in sorted(shown, key=lambda group: group.key != open):  # the one asked for gets its files first
             if q or group.key == open:
                 _fill(group, events, all_moves, room)
                 room = max(0, room - len(group.rows))
@@ -235,7 +237,7 @@ def add_history_pages(app: FastAPI, page: Callable, store: Store, moves: Moves,
         def link(**changed) -> str:
             query = {"page": number, "q": q} | changed
             return "/history?" + urlencode({name: value for name, value in query.items() if value})
-        return page(request, "history.html", status, groups=shown, any=bool(groups), fixes=fixes, q=q, link=link,
+        return page(request, "history.html", status, groups=shown, long=LONG, any=bool(groups), fixes=fixes, q=q, link=link,
                     number=number, pages=pages, count_found=sum(group.total for group in found) if q else 0,
                     others=[e | {"when": _when(e["at"])} for e in others], problems=problems, **old,
                     slow=slow, error=error, moves=moves, size_text=size_text, worked=worked, failed=failed, then=then, gone=GONE,

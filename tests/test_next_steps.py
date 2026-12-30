@@ -2,7 +2,7 @@
 
 import re
 
-from helpers import words
+from helpers import newest_group, words
 from test_history import NAME, approve_all, rows, send
 from test_review import DISC, E1, E2, E3, review, site  # noqa: F401  (fixtures)
 
@@ -82,7 +82,7 @@ def test_a_missing_file_says_how_to_undo_anyway(review):  # noqa: F811
     approve_all(review)
     [move] = review.store.moves()
     move.destination.rename(move.destination.with_name("mine.mkv"))
-    text = words(review.page("/history"))
+    text = words(newest_group(review))
     assert "If you renamed it, give it back the name shown here, then press Undo." in text
 
 
@@ -91,7 +91,7 @@ def test_a_reason_for_all_files_is_said_once(review):  # noqa: F811
         review.add(name, episode)
     approve_all(review)
     review.input.rename(review.input.with_name("Away"))
-    text = words(review.page("/history"))
+    text = words(newest_group(review))
     assert text.count("Can't reach the Input folder") == 1 and "None of these can be undone now." in text
 
 

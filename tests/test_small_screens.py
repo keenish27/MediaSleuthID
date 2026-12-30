@@ -1,6 +1,6 @@
 """Words that only a narrow window shows, or that a narrow window lacked."""
 
-from helpers import words
+from helpers import newest_group, words
 from test_fix_history import fix  # noqa: F401
 from test_history import approve_all
 from test_next_steps import strip
@@ -13,7 +13,7 @@ def test_old_and_new_names_are_labelled_in_every_row(review, fix):  # noqa: F811
     review.add("a.mkv")
     review.add("b.mkv", E2)
     approve_all(review)
-    for page in (review.page("/history"), review.page("/moves")):
+    for page in (newest_group(review), review.page("/moves")):
         assert [page.count(label) for label in LABELS] == [2, 2]
 
 

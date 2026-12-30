@@ -5,7 +5,7 @@ import threading
 import time
 
 import pytest
-from helpers import words
+from helpers import newest_group, words
 from test_fix_pages import SHOW, fix, half_done, named  # noqa: F401
 from test_history import NAME, approve_all, replace_one, send
 from test_review import E2, FOLDER, review  # noqa: F401
@@ -64,7 +64,7 @@ def test_undo_that_did_not_work_is_said_at_the_top(review):  # noqa: F811
 
 def test_replaced_files_and_their_size_are_named_at_the_top(review):  # noqa: F811
     replace_one(review)
-    page = review.page("/history")
+    page = newest_group(review)
     assert "1 replaced file is kept and uses 0 KB. See replaced files" in words(page)
     assert 'href="#replaced"' in page and 'id="replaced"' in page
     assert "Replaced an older file" in words(page)
@@ -132,7 +132,7 @@ def test_a_group_says_what_became_of_its_files(review):  # noqa: F811
     review.add("c.mkv", type(E2)(4, 3, "Title 3", "", None))
     approve_all(review)
     send(review, "/history/undo", move=1)
-    text = words(review.page("/history"))
+    text = words(newest_group(review))
     assert "Moved 3 files, 1 undone" in text and "Undo all 2" in text
 
 
@@ -150,7 +150,7 @@ def test_linked_files_are_undone_together(fix):  # noqa: F811
     fix.swap()
     before = fix.files()
     fix.approve(fix.check())
-    page = fix.page("/history")
+    page = newest_group(fix)
     [group] = re.findall(r'<tbody class="lk2">.*?</tbody>', page, re.S)
     assert "Swapped names, undone together" in words(group) and "Undo both" in group
     assert group.count("<form") == 1 and "Renamed 2 files" in words(page)

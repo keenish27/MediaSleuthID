@@ -197,7 +197,7 @@ def test_a_moved_file_gets_a_new_picture_if_none_is_saved(review, reads, monkeyp
     move = cleared_and_moved(review)
     review.site.app.state.lengths._read = lambda path: 100.0
     address = f"/history/{move.id}/picture.jpg"
-    for page in ("/moves", "/history", "/"):
+    for page in ("/moves", f"/history?open=m{move.approval}", "/"):
         assert f'src="{address}"' in review.page(page), page
     before = len(reads)
     first = review.site.get(address)

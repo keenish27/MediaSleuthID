@@ -138,10 +138,10 @@ select.fld{font:inherit}.xp{margin:0 0 8px 34px}
 @media (max-width:700px){.gh2h{display:block}.gh2h>a,.gh2h>.wr{display:inline-block}.act .btn{white-space:nowrap}.job details{padding-left:16px}}
 /* History and Logs */
 .seek{display:flex;flex-wrap:wrap;align-items:center;gap:12px;color:var(--on-wall,inherit);--link:var(--on-wall,inherit)}.seek label{font-weight:700}.seek input{flex:0 1 420px;min-width:0;min-height:44px;margin:0}.onw{margin:0;color:var(--on-wall,inherit);--link:var(--on-wall,inherit)}.onw a{display:inline-block;padding-block:10px;color:inherit}
-.pager{display:flex;align-items:center;gap:16px;color:var(--on-wall,inherit)}.hs2 .fi{width:30%}.hs2 .pc{width:1%}.hg2 .gh2h>form{justify-self:end}.hg2 .counts{grid-column:1}.hg2>.acts{margin-top:14px}.why3{color:inherit!important;font-weight:600}
+.pager{display:flex;align-items:center;gap:16px;color:var(--on-wall,inherit)}.hs2 .fi{width:30%}.hs2 .pc{width:1%}.hg2>.acts{margin-top:14px}.why3{color:inherit!important;font-weight:600}
 .dt summary{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-small);padding-block:5px}.dt .dd{font-size:var(--t-small);overflow-wrap:anywhere}.dt .dd p,.dt .dd ul{margin:4px 0;padding:0;list-style:none}
 .lgs{list-style:none;margin:0;padding:0}.lgs li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 20px;align-items:center;min-height:52px;border-top:1px solid var(--line)}.lgs li:first-child{border-top:0}.lgs a{padding-block:10px}
-@media (max-width:900px){.t2.hs2 .ac{grid-column:3}.hg2 .gh2h>.btn,.hg2 .gh2h>form{margin-top:8px}}
+@media (max-width:900px){.t2.hs2 .ac{grid-column:3}}
 /* Settings and setup */
 .rows3 .val{overflow-wrap:anywhere}.rows3 .sub{display:block;font-size:var(--t-small);color:var(--muted)}.rows3 .btn{white-space:nowrap}.setup>.ph2{padding-top:20px}.setup h2{margin:0}
 .t-good{width:100%;border-collapse:collapse;margin-top:12px}.t-good th,.t-good td{text-align:left;padding:10px 12px 10px 0;border-top:1px solid var(--line);font-weight:400;overflow-wrap:anywhere}.t-good thead th{border-top:0;color:var(--muted);font-size:var(--t-small)}
@@ -271,3 +271,8 @@ td.on,td.on .fo{white-space:normal!important;min-width:0}td.on{overflow-wrap:any
 .runparts{margin-top:8px}.runparts li{grid-template-columns:38px minmax(0,1fr);padding:8px 0;min-height:62px}.dot{grid-row:1/3}.says{grid-column:2}
 [data-look="paperback"] .job.runcard{padding:24px 22px}}
 .ask1>.fldw>.hint{margin-left:0}.tells{margin-top:10px;padding:0}.tells li{display:block}.tells li+li{margin-top:10px}
+/* History: closed groups are lower and closer together. Close stands where Open was, and never Undo. */
+.hg2 h2{scroll-margin-top:44px;text-wrap:balance}.hg2 .counts{grid-column:1;text-wrap:balance}.gb{grid-column:2;grid-row:1/3;display:flex;flex-wrap:wrap-reverse;gap:12px;align-items:center;justify-content:flex-end}.oc{gap:8px}.oc .ic{transform:rotate(90deg)}.oc.up .ic{transform:rotate(-90deg)}
+.ph2 .hg2.folded{padding-block:14px}.hg2.folded+.hg2.folded{margin-top:-14px}.hg2.folded h2{font-size:21px!important}
+@media (max-width:700px){.ph2 .hg2.folded{padding-block:12px}.hg2.folded h2{font-size:19px!important}.gb{margin-top:10px}}
+@media (min-width:701px){[data-look="night-shift"] .hist .rtop .lead{max-width:min(590px,58vw)!important}}

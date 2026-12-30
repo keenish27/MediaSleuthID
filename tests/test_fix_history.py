@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import words
+from helpers import newest_group, words
 from mediasleuth import mover
 from mediasleuth.models import Move
 from test_fix_pages import SHOW, Fix, fix, half_done, named, site  # noqa: F401  (fixtures)
@@ -45,7 +45,7 @@ def test_renames_and_moves_are_in_time_order(fix):  # noqa: F811
 def test_one_row_a_file_with_old_and_new_name(fix):  # noqa: F811
     fix.swap()
     fix.approve(fix.check())
-    page = fix.page("/history")
+    page = newest_group(fix)
     found = rows(page)
     assert set(found) == {short("S04E01"), short("S04E02")}
     assert short("S04E02") in found[short("S04E01")]
@@ -58,7 +58,7 @@ def test_subtitle_files_are_shown_with_their_video(fix):  # noqa: F811
     fix.swap()
     fix.put(named("S04E01", ".en.srt"))
     fix.approve(fix.check())
-    found = rows(fix.page("/history"))
+    found = rows(newest_group(fix))
     assert len(found) == 2 and "1 subtitle file renamed too" in found[short("S04E01")]
     assert short("S04E02", ".en.srt") in found[short("S04E01")]
     assert "subtitle file" not in found[short("S04E02")]
@@ -66,7 +66,7 @@ def test_subtitle_files_are_shown_with_their_video(fix):  # noqa: F811
 
 def undo(fix, text):  # noqa: F811
     """Press the button with this text."""
-    page = fix.page("/history")
+    page = newest_group(fix)
     form = next(f for f in re.findall(r"<form.*?</form>", page, re.S) if f">{text}</button>" in f)
     assert 'action="/history/undo-names"' in form
     return fix.send("/history/undo-names", {"set": re.findall(r'name="set" value="(\d+)"', form)})
@@ -75,10 +75,10 @@ def undo(fix, text):  # noqa: F811
 def test_undo_button_covers_the_whole_ring(fix):  # noqa: F811
     before = (fix.ring(), fix.files())[1]
     fix.approve(fix.check())
-    assert "Names changed together, undone together" in words(fix.page("/history"))
+    assert "Names changed together, undone together" in words(newest_group(fix))
     undo(fix, "Undo these 3")
     assert fix.files() == before
-    page = fix.page("/history")
+    page = newest_group(fix)
     assert page.count("Undone, old name is back") == 3 and "Undo these" not in page
 
 
@@ -96,7 +96,7 @@ def test_undo_that_cannot_work_says_which_name_is_taken(fix):  # noqa: F811
     fix.approve(fix.check())
     fix.put("Season 03/a.mkv")
     fix.send("/history/undo-names", {"set": fix.store.fix_sets()[0].id})
-    page = fix.page("/history")
+    page = newest_group(fix)
     assert f"{mover.TAKEN}: a.mkv" in page and "Undo<" not in page
     assert (fix.root / named("S03E01")).exists()
 
@@ -112,13 +112,13 @@ def test_undone_files_are_back_on_the_fix_page_with_their_match(fix):  # noqa: F
 
 def test_clear_history_is_refused_while_names_are_unfinished(fix):  # noqa: F811
     half_done(fix)
-    page = fix.page("/history")
+    page = newest_group(fix)
     assert page.count("Not finished<") == 2 and 'href="/fix"' in page.split("<main")[1]
     assert "Fix names page first" in fix.page("/history/clear")
     assert fix.site.post("/history/clear").status_code == 409 and fix.store.history()
     fix.send(f"/fix/{fix.store.fix_sets()[0].id}/finish")
     fix.send("/history/clear")
-    assert "Nothing solved yet" in fix.page("/history")
+    assert "Nothing solved yet" in newest_group(fix)
 
 
 @pytest.mark.parametrize("cancelled", [True, False])
@@ -134,8 +134,8 @@ def test_names_that_were_not_changed_say_so(fix, cancelled):  # noqa: F811
             raise mover.MoveRefused("The file is in use")
         fixes._rename = refuse
         fix.approve(checked)
-    page = fix.page("/history")
-    assert page.count('<span class="sub">Not renamed</span>') == 2 and "Undo" not in page.split("<main")[1]
+    page = newest_group(fix)
+    assert page.count('<span class="sub">Not renamed</span>') == 2 and 'action="/history/undo' not in page
     assert cancelled or "The file is in use" in page
 
 

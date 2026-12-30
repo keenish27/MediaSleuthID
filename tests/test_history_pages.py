@@ -4,7 +4,7 @@ import re
 import threading
 import time
 
-from helpers import words
+from helpers import newest_group, words
 from mediasleuth.answers import answers
 from mediasleuth.models import Move
 from test_fix_pages import fix, named, site  # noqa: F401  (fixtures)
@@ -25,25 +25,25 @@ def made_up(review, groups, each=1):  # noqa: F811
 
 
 def titles(page):
-    return re.findall(r"<h2[^>]*>(.*?)</h2>", page)
+    return re.findall(r"<h2[^>]*>(.*?)</h2>", page.replace("&nbsp;", " "))
 
 
 def test_a_group_says_what_was_done_when_and_to_what(review):  # noqa: F811
     for name, episode in (("a.mkv", E1), ("b.mkv", E2), ("c.mkv", E3)):
         review.add(name, episode)
     approve_all(review)
-    [title] = titles(review.page("/history"))
+    [title] = titles(newest_group(review))
     assert re.fullmatch(r"Moved 3 files · Today, \d+:\d\d [AP]M", title)
-    assert "3 episodes of Atlantic Lighthouses, Season 4" in words(review.page("/history"))
+    assert "3 episodes of Atlantic Lighthouses, Season 4" in words(newest_group(review))
     send(review, "/history/undo", move=1)
-    assert titles(review.page("/history"))[0].startswith("Moved 3 files, 1 undone · Today")
+    assert titles(newest_group(review))[0].startswith("Moved 3 files, 1 undone · Today")
     send(review, "/history/undo", move=[2, 3])
-    assert titles(review.page("/history"))[0].startswith("Moved 3 files, all undone · Today")
+    assert titles(newest_group(review))[0].startswith("Moved 3 files, all undone · Today")
 
 
-def test_only_the_newest_group_is_open(review):  # noqa: F811
+def test_only_one_group_is_open(review):  # noqa: F811
     made_up(review, 3)
-    page = review.page("/history")
+    page = newest_group(review)
     assert "old 2 0.mkv" in page and "old 1 0.mkv" not in page and page.count(">Open<") == 2
     links = re.findall(r'href="(/history\?[^"#]*open=[^"]*)#[^"]*"', page.replace("&amp;", "&"))
     page = review.page(links[0])
@@ -70,7 +70,7 @@ def test_opening_a_group_shows_the_page_it_is_on(review):  # noqa: F811
 def test_a_large_group_shows_fifty_files_and_undoes_all(review):  # noqa: F811
     made_up(review, 1, each=60)
     review.site.app.state.moves.why_not = lambda move: ""
-    page = review.page("/history")
+    page = newest_group(review)
     assert page.count('<tr id="move-') == 50 and "Show all 60 files" in words(page)
     [form] = [f for f in re.findall(r"<form.*?</form>", page, re.S) if "Undo all 60" in f]
     assert form.count('name="move"') == 60
@@ -103,7 +103,7 @@ def two(review):  # noqa: F811
 
 def test_a_reason_stands_where_undo_cannot_work(review):  # noqa: F811
     two(review).write_bytes(b"edited by another program")
-    page = review.page("/history")
+    page = newest_group(review)
     text = words(page)
     assert "Can't undo. The file was changed after it was moved" in text and "Undo 1 of 2" in text
     assert 'value="1"' not in page.split("<main")[1]
@@ -114,16 +114,16 @@ def test_a_file_that_is_gone_or_whose_old_name_is_taken_says_so(review):  # noqa
     two(review).unlink()
     (review.input / DISC).mkdir()  # the moves left it empty, so it was removed
     (review.input / DISC / "b.mkv").write_bytes(b"another")
-    text = words(review.page("/history"))
+    text = words(newest_group(review))
     assert "Can't undo. The file isn't there any more. It was renamed, moved or deleted" in text
     assert "Can't undo. A file with its old name is already in Input" in text
-    assert "Undo all" not in text and 'action="/history/undo"' not in review.page("/history")
+    assert "Undo all" not in text and 'action="/history/undo"' not in newest_group(review)
 
 
 def test_a_drive_that_is_away_is_the_reason(review):  # noqa: F811
     two(review)
     review.finished.rename(review.finished.with_name("away"))
-    page = review.page("/history")
+    page = newest_group(review)
     assert "Can't reach the Finished folder" in words(page) and 'action="/history/undo"' not in page
 
 
@@ -132,7 +132,7 @@ def test_names_that_cannot_go_back_say_why(fix):  # noqa: F811
     fix.add("Season 03/a.mkv", "S03E01")
     fix.approve(fix.check())
     fix.put("Season 03/a.mkv")
-    page = fix.page("/history")
+    page = newest_group(fix)
     assert "Can't undo. a.mkv: A file with this name is already there" in words(page)
     assert "Undo 2 of 3" in words(page) and "Undo both" in page
     assert [one.status for one in fix.store.fix_sets()] == ["done", "done"]
@@ -141,7 +141,7 @@ def test_names_that_cannot_go_back_say_why(fix):  # noqa: F811
 def test_linked_files_are_rows_like_the_others(fix):  # noqa: F811
     fix.swap()
     fix.approve(fix.check())
-    page = fix.page("/history")
+    page = newest_group(fix)
     assert words(page).count("Swapped names, undone together") == 2 and page.count("Undo both") == 1
     assert "lk2" in page and "Linked files." not in page
 
@@ -157,17 +157,17 @@ def steps(page):
 def test_steps_do_not_repeat_the_two_paths(review):  # noqa: F811
     review.add("a.mkv")
     approve_all(review)
-    assert steps(review.page("/history")) == ["Approved.", "Moved."]
+    assert steps(newest_group(review)) == ["Approved.", "Moved."]
     send(review, "/history/undo", move=1)
-    assert steps(review.page("/history")) == ["Approved.", "Moved.", "Undone."]
+    assert steps(newest_group(review)) == ["Approved.", "Moved.", "Undone."]
 
 
 def test_steps_keep_what_else_they_say(review):  # noqa: F811
     replace_one(review)
-    assert steps(review.page("/history")) == ["Approved. Replacing the file there",
+    assert steps(newest_group(review)) == ["Approved. Replacing the file there",
                                               "Moved. The file that was there was set aside"]
     send(review, "/history/undo", move=review.store.moves()[-1].id)
-    page = review.page("/history")
+    page = newest_group(review)
     assert steps(page)[-1] == "Undone. The file it had replaced is back"
 
 
@@ -176,16 +176,16 @@ def test_steps_keep_a_path_that_is_not_in_the_boxes(review):  # noqa: F811
     [move] = review.store.moves()
     review.store.add_history("moved", "x", f"From {move.source} to {move.destination}.old", move.id)
     review.store.add_history("undo failed", "x", "The file was changed", move.id)
-    assert steps(review.page("/history"))[1:] == [f"Moved. From {move.source} to {move.destination}.old",
+    assert steps(newest_group(review))[1:] == [f"Moved. From {move.source} to {move.destination}.old",
                                                   "Undo failed. The file was changed"]
 
 
 def test_steps_of_new_names_do_not_repeat_them(fix):  # noqa: F811
     fix.swap()
     fix.approve(fix.check())
-    assert steps(fix.page("/history")) == ["Renamed."]
+    assert steps(newest_group(fix)) == ["Renamed."]
     send(fix, "/history/undo-names", set=1)
-    assert steps(fix.page("/history")) == ["Renamed.", "Undone."]
+    assert steps(newest_group(fix)) == ["Renamed.", "Undone."]
 
 
 # --- drives that are slow
@@ -203,7 +203,7 @@ def test_a_slow_drive_is_named_and_the_page_still_opens(review):  # noqa: F811
     stuck = threading.Event()
     review.site.app.state.moves.why_not = lambda move: stuck.wait() and ""
     start = time.monotonic()
-    page = review.page("/history")
+    page = newest_group(review)
     stuck.set()
     assert time.monotonic() - start < 3
     text = words(page)
@@ -217,7 +217,7 @@ def test_a_check_that_fails_is_not_called_slow(review):  # noqa: F811
     def denied(move):
         raise PermissionError("no")
     review.site.app.state.moves.why_not = denied
-    text = words(review.page("/history"))
+    text = words(newest_group(review))
     assert "slow to answer" not in text and "The app can't check this file" in text
 
 
@@ -233,17 +233,17 @@ def test_clear_history_leaves_the_logs_and_clear_logs_leaves_undo(review):  # no
     batch = review.store.start_batch()
     review.store.log(batch, "a line")
     review.store.finish_batch(batch, "done")
-    assert "/batch/" not in review.page("/history")
+    assert "/batch/" not in newest_group(review)
     page = review.page("/logs")
     assert f'href="/batch/{batch}"' in page and f'href="/batch/{batch}/log.txt"' in page
     assert "Undo stays" in words(review.page("/logs/clear")) and review.store.read_log(batch)
     review.send("/logs/clear", {})
-    assert review.store.read_log(batch) == [] and "Undo all 2" in words(review.page("/history"))
+    assert review.store.read_log(batch) == [] and "Undo all 2" in words(newest_group(review))
     batch = review.store.start_batch()
     review.store.log(batch, "another")
     review.store.finish_batch(batch, "done")
     send(review, "/history/clear")
-    assert review.store.read_log(batch) and "Nothing solved yet" in review.page("/history")
+    assert review.store.read_log(batch) and "Nothing solved yet" in newest_group(review)
 
 
 def test_logs_page_when_there_are_none(review):  # noqa: F811

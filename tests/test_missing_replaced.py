@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from helpers import words
+from helpers import newest_group, words
 from test_history import kept, replace_one, send
 from test_review import DISC, review  # noqa: F401
 from test_web import site  # noqa: F401
@@ -15,7 +15,7 @@ AWAY = "The app can't reach the drive with 1 replaced file."
 
 
 def text(review):  # noqa: F811
-    return words(review.page("/history"))
+    return words(newest_group(review))
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def replaced(review):  # noqa: F811
 
 def test_a_file_that_was_removed_outside_the_app_is_named(review, replaced):  # noqa: F811
     kept(review)[0].unlink()
-    page = review.page("/history")
+    page = newest_group(review)
     section = page[page.index('id="replaced"'):]
     assert MISSING in words(section) and replaced.name in words(section) and "Delete" not in words(section)
     assert NOTHING in words(page) and "1 replaced file is missing. See which" in words(page)
@@ -43,7 +43,7 @@ def test_a_file_that_was_changed_counts_as_missing(review, replaced):  # noqa: F
 
 def test_the_warning_can_be_dismissed_but_the_note_beside_undo_stays(review, replaced):  # noqa: F811
     kept(review)[0].unlink()
-    assert re.search(r'action="/history/missing-seen".*?name="move" value="1".*?Dismiss', review.page("/history"), re.S)
+    assert re.search(r'action="/history/missing-seen".*?name="move" value="1".*?Dismiss', newest_group(review), re.S)
     answer = send(review, "/history/missing-seen", move=1)
     assert answer.url.path == "/history"
     assert MISSING not in text(review) and "is missing" not in text(review) and NOTHING in text(review)

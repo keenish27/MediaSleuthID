@@ -68,3 +68,10 @@ def words(page) -> str:
     """What a page says, without its tags, on one line and with straight apostrophes."""
     text = html.unescape(re.sub(r"<[^>]*>", "", getattr(page, "text", page)))
     return re.sub(r"\s+", " ", text.replace("\u200b", "").replace("’", "'"))
+
+
+def newest_group(tester) -> str:
+    """History after pressing Open on the newest group."""
+    page = tester.page("/history")
+    first = re.search(r'<a class="btn oc" href="([^"]*)"', page)
+    return tester.page(html.unescape(first[1])) if first else page
