@@ -273,7 +273,7 @@ def _openings(s: State) -> Iterator[tuple[Opening, Line | None]]:
             f"{w.show} has {files(w.wrong, 'name')} to fix." if w.wrong else f"{w.show}: {answers}.", see, stop)
     if not s.away:
         yield Opening("No new files", "Put a folder for each disc in the Input folder, or add your movies.", "e",
-                      "No files are waiting", "Press Refresh after you add files.", Action("Refresh", "/"),
+                      "Add files, then press Refresh", "", Action("Refresh", "/"),
                       (Action("Choose another folder", f"{choose}input"),), path=s.input_dir), None
 
 

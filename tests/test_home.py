@@ -524,6 +524,16 @@ def test_waiting_files_are_not_counted_as_ready(review):  # noqa: F811
     assert "2 ready to review, 1 needs subtitles, 1 still to match" in " ".join(cards(review.page("/")).values())
 
 
+def test_refresh_is_offered_once(site):  # noqa: F811
+    """In the bar when nothing is new, and beside the list otherwise."""
+    site.enter_keys()
+    site.use_input("holiday.mkv")
+    assert site.get("/").text.count("Refresh</a>") == 1
+    site.post("/group/", data={"kind": "alone"})
+    page = site.get("/").text
+    assert page.count("Refresh</a>") == 1 and "Add files, then press Refresh" in words(page)
+
+
 # --- files that are left alone
 
 def test_a_home_video_can_be_left_alone(site):  # noqa: F811

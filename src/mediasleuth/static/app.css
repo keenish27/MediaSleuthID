@@ -234,7 +234,7 @@ body{min-height:100vh;display:flex;flex-direction:column}body>main{flex:1 0 auto
 .bar:not(:has(progress,.about)) .acts{background:inherit;position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:10px 16px}
 .bar .acts:not(:has(*)){display:none!important}
 .pickf>.bar .now1{order:-2}.pickf>.bar .acts{order:-1}
-.bar .acts>*{flex:0 1 auto}.bar .acts>.main,.bar .acts>form:has(.main){flex:1 1 auto}.bar .acts form .btn{width:100%}.bar .acts .btn{min-height:44px;margin:0}.bar .acts .btn.second{white-space:nowrap;flex:0 0 auto}}}
+.bar .acts>*{flex:1 1 auto}.bar .acts>.main,.bar .acts>form:has(.main){flex:99 1 auto}.bar .acts form .btn{width:100%}.bar .acts .btn{min-height:44px;margin:0}.bar .acts .btn.second{white-space:nowrap;flex:1 0 auto}}}
 @media (min-width:901px){.lab{display:none}}
 .blocked h2>.ic{display:inline-block;flex:none}.why4>p{margin-top:10px}:is([data-look="night-shift"],[data-look="paperback"]) .blocked>.w{background:var(--card);box-shadow:var(--shadow);padding:20px 24px;max-width:calc(var(--max) - 2*var(--gut));width:calc(100% - 2*var(--gut))}
 .bar .now1 b>.ic{display:inline-block;width:20px;height:20px;vertical-align:-3px;margin-right:8px}
