@@ -314,3 +314,4 @@ summary>.ic,.oc .ic{transition:transform .26s cubic-bezier(.3,0,.2,1)}.hg2{trans
 .many{color:var(--muted);margin-left:auto;white-space:nowrap}.grp>summary:hover h2{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
 .ph2 .grp h2{font-size:26px;line-height:1.2}@media (max-width:700px){.ph2 .grp h2{font-size:23px}}
 @media (min-width:701px){.grp .gh2h{display:flex;flex-flow:row-reverse wrap;justify-content:space-between}}[data-look="case-board"] .band .many{margin-left:0}
+[data-look="case-board"] .band:last-child{padding-bottom:44px}
