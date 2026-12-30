@@ -70,8 +70,18 @@ Then open http://127.0.0.1:8484. Press Control-C in the terminal to stop it.
 The app runs in test mode: keys are held in memory only, so you enter them again
 on the Settings page each time it starts. Everything else is kept in `data/`.
 
-You need a free [TMDB](https://www.themoviedb.org/settings/api) key, and a free
-[OpenSubtitles](https://www.opensubtitles.com/en/consumers) account and key.
+You need a free [TMDB](https://www.themoviedb.org/settings/api) key.
+A free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) key is optional. It helps most with movies, cartoons
+and older shows.
+
+### Where subtitles come from
+
+When a file's own clues aren't enough, the app downloads subtitles and compares them with what is said in the file.
+
+1. **Subvault** (formerly Gestdown) comes first for TV shows. It needs no key. It gets the show's TheTVDB number, season
+   and episode, never file names.
+2. **OpenSubtitles** is the backup for shows, and the only source for movies. The app uses it only if you add a key.
+
 OpenSubtitles limits downloads by the day. Home and Settings say how many are left and, once known, when
 that resets. Without a login, the app learns the number from its first download. The limit can be
 different with and without a login.
@@ -119,7 +129,7 @@ in a container only).
 
 ## Use it
 
-After your login, the first start asks for a look, your folders and your keys. You can change them later in Settings.
+After your login, the first start asks for a look, your folders and your TMDB key. You can change them later in Settings.
 
 1. Put your videos in the Input folder, with a folder for each disc. The names matter:
 

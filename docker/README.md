@@ -31,9 +31,11 @@ It is meant for your home network. Don't open its port to the internet.
 
    ![The page where you create the login](../docs/pictures/login.jpg)
 
-7. Use the suggested Input and Finished, which the app makes inside your videos folder, or choose others. Then enter your keys: a free
-   [TMDB](https://www.themoviedb.org/settings/api) key, and, for better matches, a free
-   [OpenSubtitles](https://www.opensubtitles.com/en/consumers) key.
+7. Use the suggested Input and Finished, which the app makes inside your videos folder, or choose others. Then enter a free
+   [TMDB](https://www.themoviedb.org/settings/api) key. A free
+   [OpenSubtitles](https://www.opensubtitles.com/en/consumers) key is optional. It helps most with movies, cartoons and older
+   shows. Subtitles for TV shows come from Subvault, which needs no key and gets the show's TheTVDB number, season and episode,
+   never file names.
 
 ## Folders in other places
 
