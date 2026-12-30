@@ -1,14 +1,17 @@
 """What the designers' review of the whole app found."""
 
 import re
+from pathlib import Path
 
 import pytest
 
+import mediasleuth
 from helpers import words
 from test_fix_pages import fix, named, site  # noqa: F401
 from test_history import approve_all
 from test_review import E2, review  # noqa: F401
 
+STATIC = Path(mediasleuth.__file__).parent / "static"
 KEYS = {"tmdb_key": ("tmdb", "TMDB key"), "os_key": ("opensubtitles", "OpenSubtitles key"),
         "os_user": ("opensubtitles", "OpenSubtitles username"),
         "os_password": ("opensubtitles", "OpenSubtitles password")}
@@ -72,3 +75,12 @@ def test_logs_lead_to_the_results_and_to_the_log(site):  # noqa: F811
     assert "<h1>Matching results</h1>" in site.get(f"/batch/{batch}").text
     log = site.get(f"/batch/{batch}/log").text
     assert "<h1>Log</h1>" in log and lead(log).startswith("Today, ")
+
+
+@pytest.mark.parametrize("look", ["case-board", "night-shift", "paperback"])
+def test_only_what_cannot_be_undone_has_a_red_button(look):
+    style = (STATIC / look / "style.css").read_text()
+    assert "--lamp:#f08a24" in style
+    [main] = re.findall(r"\.btn\.main\{(?:background|--bb):([^;]+);", style.replace(".nd .rtop .btn.main", ""))
+    assert main == "var(--lamp)"
+    assert ".btn.danger.sure2{background:#b3261e" in (STATIC / "app.css").read_text()
