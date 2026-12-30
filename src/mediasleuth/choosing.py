@@ -41,7 +41,7 @@ def save_ticks(store: Store, form: FormData, items: Callable[[Collection[int]], 
 
 
 def stale_or_none(stale: Sequence[int]) -> str:
-    return ("The match for a selected file has changed. Look at it again." if stale
+    return ("The match for an included file has changed. Look at it again." if stale
             else "Select at least one file first.")
 
 

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_kit.html" import of_show, glass, strip, top, act, tab, msg, count, press, to_keys with context %}
-{% set body = "matching" if running or finished else "record" %}
+{% set body = "matching named" if running else "matching" if finished else "record" %}
 {% set current = "Settings" if body == "record" else "Fix names" if names else "Home" %}
 {% set here = "/batch/" ~ batch.id ~ "?watching=1" ~ ("&names=1" if names else "") %}
 {% set last = "Rename" if names else "Move" %}
 {% block refresh %}{% if running and not still %}{{ kit.live(5) }}{% endif %}{% endblock %}
 {% block tab %}{% if running %}{{ tab(about, none, "Matching", whole.tab if whole) }}{% elif finished %}Done · MediaSleuthID{% elif batch.status in ("failed", "interrupted") %}Stopped · MediaSleuthID{% else %}{{ super() }}{% endif %}{% endblock %}
-{% block title %}{{ "Matching files" if running else "Matching is finished" if finished else "Matching log" }}{% endblock %}
+{% block title %}{{ "Matching files" if running else "Matching is finished" if finished else "Matching results" }}{% endblock %}
 {% macro lines() %}{% if recent %}<details{% if batch.status == "failed" %} open{% endif %}><summary>{{ kit.icon("chevron") }}Latest log lines</summary><pre>{% for line in recent %}{{ line }}
 {% endfor %}</pre></details>{% endif %}{% endmacro %}
 {# One card for the show whose names are checked: the file it is busy with, the steps, and each season. #}
@@ -32,9 +32,9 @@
 {% call strip("c", kit.steps(2, last)) %}<h1>Matching is finished</h1><p class="lead">{% if elsewhere %}The names of {{ kit.name(elsewhere) }} are checked. Another show is open on Fix names now, and this button goes back to {{ kit.name(elsewhere) }}.{% else %}Now say which matches are right.{% endif %}</p>{% endcall %}
 {% call act("Done. The matches are ready", "Nothing is renamed yet.") %}{{ press(back_to, "btn main") }}{% endcall %}
 {% else %}
-{% call top({"interrupted": "Matching was interrupted", "failed": "Matching stopped because of a problem"}.get(batch.status, "Matching log")) %}
+{% call top({"interrupted": "Matching was interrupted", "failed": "Matching stopped because of a problem"}.get(batch.status, "Matching results")) %}
 <p class="lead">{% if batch.status == "interrupted" %}The app was closed before it finished. What it had read or downloaded is saved. To go on, press {{ "Match on Fix names" if names else "Match on Home" }}.{% elif batch.status == "failed" %}No file was changed. The last lines of the log say why.{% else %}A record of one matching. It changes nothing.{% endif %}</p>{% endcall %}
-{% call act(when, count(entries|map(attribute="rows")|map("length")|sum, "file")) %}<a class="btn second" href="/logs">Back to logs</a>{% if batch.status == "interrupted" %}<a class="btn second" href="/batch/{{ batch.id }}/log">Open the log</a><a class="btn main" href="{{ "/fix" if names else "/" }}">{{ "Open Fix names" if names else "Go to Home" }}</a>{% else %}<a class="btn main" href="/batch/{{ batch.id }}/log">Open the log</a>{% endif %}{% endcall %}
+{% call act(when, count(entries|map(attribute="rows")|map("length")|sum, "file")) %}<a class="btn second" href="/logs">Back to Logs</a>{% if batch.status == "interrupted" %}<a class="btn second" href="/batch/{{ batch.id }}/log">Open the log</a><a class="btn main" href="{{ "/fix" if names else "/" }}">{{ "Open Fix names" if names else "Go to Home" }}</a>{% else %}<a class="btn main" href="/batch/{{ batch.id }}/log">Open the log</a>{% endif %}{% endcall %}
 {% if batch.status == "failed" %}<div class="w ph2"><div class="sheet">{{ lines() }}</div></div>{% endif %}
 {% for entry in entries %}{% set movies = entry.kind == "movie" %}
 <section class="band" aria-labelledby="entry-{{ loop.index }}"><div class="w"><h2 id="entry-{{ loop.index }}">{{ entry.title }}</h2>

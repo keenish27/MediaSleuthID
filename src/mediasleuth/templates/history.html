@@ -33,7 +33,7 @@
 {% for folder in slow %}{% call msg("note") %}<p><strong>{{ kit.path(folder) }} is slow to answer.</strong> The app can’t say yet which of its files can go back. The app checks again when you press Undo.</p>{% endcall %}{% endfor %}
 </div></div>{% endif %}
 <div class="w ph2">
-{% if any %}<form class="seek" action="/history" role="search"><label for="q">Find a file</label><input type="search" id="q" name="q" value="{{ q }}"><button class="btn">Find</button>{% if q %}<a href="/history">Show all</a>{% endif %}</form>{% endif %}
+{% if any %}<form class="seek" action="/history" role="search"><label for="q">Find a file</label><input class="fld" type="search" id="q" name="q" value="{{ q }}"><button class="btn">Find</button>{% if q %}<a href="/history">Show all</a>{% endif %}</form>{% endif %}
 {% if kept and not q %}<p class="onw">{{ count(kept|length, "replaced file is", "replaced files are") }} kept and {{ "uses" if kept|length == 1 else "use" }} {{ size_text(kept|sum(attribute="replace.size")) }}. <a href="#replaced">See replaced files</a></p>{% endif %}
 {% if missing and not q %}<p class="onw">{{ count(missing|length, "replaced file is", "replaced files are") }} missing. <a href="#replaced">See which</a></p>{% endif %}
 {% if q %}<p class="onw" role="status"><strong>{% if count_found %}{{ count(count_found, "file") }} found{% else %}No file found{% endif %}</strong> for “{{ q }}”.{% if not count_found %} Try a part of its old or new name.{% endif %}</p>{% endif %}

@@ -80,7 +80,7 @@
 {% call act("This looks like a movie", "Fix names is only for TV shows.") %}<a class="btn second" href="/fix/show">It’s a show</a><a class="btn main" href="{{ others }}">Choose a show’s folder</a>{% endcall %}
 {{ alerts() }}<div class="w ph2"><div class="sheet"><h2>To rename a movie</h2><p>Put its files in your Input folder. Then open Home, and match the movie there.</p><p>The app takes this for a movie because of how its files are named, and because there are no season folders or episode numbers.</p></div></div>
 {% elif fine %}
-{% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">{% if probable %}There’s nothing you need to fix.{% else %}Everyone is who they say they are.{% endif %}</p>{% endcall %}
+{% call strip("d", kit.steps(5, "Rename")) %}<h1>{{ title() }}</h1><p class="lead">{% if probable %}There’s nothing you need to fix.{% else %}All the names are right.{% endif %}</p>{% endcall %}
 {% call act(count(right|length, "name is", "names are") ~ " right, and " ~ probable|length ~ " probably right." if right and probable else ("The name is" if probable|length == 1 else "All " ~ probable|length ~ " names are") ~ " probably right." if probable else ("The name matches" if right|length == 1 else "All " ~ right|length ~ " names match") ~ " what the app found.") %}<a class="btn main" href="{{ others }}">Choose another show’s folder</a>{% endcall %}
 {{ alerts() }}{{ notes() }}<form method="post" action="/fix/check"><div class="w ph2">{{ which() }}{{ likely_right() }}{{ rest() }}</div></form>
 {% elif not reading.found %}
@@ -107,8 +107,8 @@
 </form>
 {% endif %}
 {% endblock %}
-{% set picked %}<span class="live"></span> of {{ count(wrong|length + unsure|length + wording|length, "file") }} selected{% endset %}
-{% set some %}<span class="some">Check the ones that look right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
+{% set picked %}<span class="live"></span> of {{ count(wrong|length + unsure|length + wording|length, "file") }} included{% endset %}
+{% set some %}<span class="some">Include the ones that are right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
 {% macro alone_list() %}<details class="fold"{% if leftovers %} open{% endif %}><summary>{{ kit.icon("chevron") }}Left alone ({{ reading.left_alone|length }})</summary><p>Extras, specials and links. The app doesn’t change these.</p><ul>{% for path in reading.left_alone %}<li><span>{{ inside(path) }}</span></li>{% endfor %}</ul></details>{% endmacro %}
 {% macro likely_right() %}{{ minor("probable", "Probably right", probable, "The app can’t prove these names, but it found no better answer. There’s nothing you need to do.", "Best guess") }}{% endmacro %}
 {% macro rest() %}{% if right or reading.left_alone %}<div class="sheet">{% if right %}<details class="fold"><summary>{{ kit.icon("chevron") }}Already right ({{ right|length }})</summary><ul>{% for change in right %}<li id="file-{{ change.item.id }}"><span>{{ kit.name(change.old.name) }}</span>{{ edit(change) }}</li>{% endfor %}</ul></details>{% endif %}

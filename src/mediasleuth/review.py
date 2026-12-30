@@ -17,7 +17,7 @@ from .scan import VIDEO_EXTENSIONS
 CHOICE = "Your choice"
 CLUE_KINDS = {"title-card": ("title",), "credits": ("credits", "shared credits"),
               "what-is-said": ("summary", "subtitles"), "length": ("length",)}
-SAME_NAME = "Another selected file would get this same name, so neither will move."
+SAME_NAME = "Another included file would get this same name, so neither will move."
 _PARTS_DIFFER = "Plex needs every part in the same format."
 CHANGED = "This file has changed since it was matched. Press Match again."
 NOW_MOVIE = "This is now marked as a movie. Press Match again to match it as one."

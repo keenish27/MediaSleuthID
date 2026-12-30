@@ -185,5 +185,5 @@ def test_a_log_leads_back_to_the_list(site, status):  # noqa: F811
     assert f'href="/batch/{batch}"' in site.get("/logs").text
     for path in (f"/batch/{batch}", f"/batch/{batch}/log"):
         page = site.get(path).text
-        assert re.search(r'<div class="acts">(?:(?!</div>).)*<a class="btn second" href="/logs">Back to logs</a>', page, re.S)
+        assert re.search(r'<div class="acts">(?:(?!</div>).)*<a class="btn second" href="/logs">Back to Logs</a>', page, re.S)
         assert re.search(r'<a[^>]*href="/settings"[^>]*aria-current="page"', page), path  # the list is under Settings

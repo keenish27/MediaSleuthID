@@ -72,7 +72,7 @@ def test_review_says_why_undone_files_are_not_selected(review):  # noqa: F811
     review.check(tick=[1, 2])
     review.approve(review.check(tick=[1, 2]))
     undo_all(review)
-    assert "You undid 2 files, so they aren't selected." in words(review.page())
+    assert "You undid 2 files, so they aren't included." in words(review.page())
     review.check(tick=[1, 2])
     assert "You undid" not in words(review.page())
 

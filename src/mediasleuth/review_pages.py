@@ -252,7 +252,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         ids = [int(id) for id in form.getlist("file") if str(id).isdigit()]
         replacing = {int(id) for id in form.getlist("replace") if str(id).isdigit()}
         if not ids:
-            return review_page(request, error="Nothing was selected, so nothing moved.", status=409)
+            return review_page(request, error="Nothing was included, so nothing moved.", status=409)
         if len(items(ids)) != len(set(ids)):  # sent twice, or already dealt with
             return RedirectResponse("/moves", 303)
         try:

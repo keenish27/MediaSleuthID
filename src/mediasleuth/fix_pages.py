@@ -78,7 +78,7 @@ def name_parts(name: str) -> tuple[str, str, str]:
 
 def in_new_words(problem: str) -> str:
     """The same reason, in the words the pages use for a check box."""
-    return problem.replace("Another ticked file", "Another selected file").replace("Tick it", "Select it")
+    return problem.replace("Another ticked file", "Another included file").replace("Tick it", "Include it")
 
 
 def _sizes(sets: Sequence[FixSet]) -> str:
@@ -286,6 +286,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                    status: int = 200):
         ready = [one for one in plans if not one.problem]
         moving = {change.old for one in ready for change in one.changes}
+        changes = [change for one in plans for change in one.changes]
 
         def in_the_way(one: Planned) -> int | None:
             """The file on the list that a problem names, if it isn't one of these."""
@@ -293,6 +294,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                          and f"“{change.old.name}”" in one.problem), None)
         return page(request, "fix_check.html", status, error=error, folder=reading.show.root,
                     ready=ready, stuck=[one for one in plans if one.problem], digest=digest(plans),
+                    many=len(changes), away=sum(change.new.parent != change.old.parent for change in changes),
                     plans=plans, parts=name_parts, in_the_way=in_the_way, reason=in_new_words,
                     inside=lambda path: path.relative_to(reading.show.root),
                     staying=[(path, why) for path, why in reading.show.strays

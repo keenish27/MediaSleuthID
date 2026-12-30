@@ -79,7 +79,7 @@ def test_working_keys_lead_to_home(site):  # noqa: F811
     assert answer.status_code == 303 and answer.headers["location"] == "/?ready=both"
     page = site.get("/?ready=both").text
     assert "You’re set up." in page and "Both keys work." in page
-    assert "Put in your first disc" in page and "The four clues it looks for" in page
+    assert "Add your first videos" in page and "The four clues it looks for" in page
 
 
 def test_only_tmdb_is_enough(site):  # noqa: F811
@@ -227,13 +227,13 @@ def test_a_missing_login_is_explained_above_both_fields(site):  # noqa: F811
     assert page.index('id="login-problem"') < page.index('id="os_user"') < page.index('id="os_password"')
     for name in ("os_user", "os_password"):
         assert 'aria-invalid="true"' in field(page, name) and 'login-problem"' in field(page, name)
-    assert "autofocus" in field(page, "os_user") and page.count("autofocus") == 1
+    assert "autofocus" in field(page, "os_user") and page.count(" autofocus>") - page.count(">Keep it<") == 1
 
 
 def test_only_the_missing_half_of_a_login_is_marked(site):  # noqa: F811
     page = go(site, "/setup/keys", tmdb_key="T", os_key="K", os_login="needed", os_user="U").text
     assert "autofocus" in field(page, "os_password") and 'aria-invalid="true"' in field(page, "os_password")
-    assert "aria-invalid" not in field(page, "os_user") and page.count("autofocus") == 1
+    assert "aria-invalid" not in field(page, "os_user") and page.count(" autofocus>") - page.count(">Keep it<") == 1
 
 
 def test_a_refused_login_opens_both_fields(site):  # noqa: F811

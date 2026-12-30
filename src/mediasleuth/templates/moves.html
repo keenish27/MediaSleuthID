@@ -21,7 +21,7 @@
 {% block page %}
 {% if clean %}
 {% call strip("d", kit.steps(5)) %}<h1>{{ title() }}</h1><p class="lead">{{ "It is" if done == 1 else "They are" }} now in: {{ kit.path(finished) }}</p>{% endcall %}
-{% call act("Done. " ~ count(done, "file") ~ " moved", waits) %}{{ undo() }}{{ next() }}{% endcall %}
+{% call act("Done. " ~ count(done, "file") ~ " moved", "You can undo this here, or later in History. " ~ waits) %}{{ undo() }}{{ next() }}{% endcall %}
 {% elif not n %}
 {% call strip("e") %}<h1>{{ title() }}</h1><p class="lead">When you approve new names, you can follow the files here.</p>{% endcall %}
 {% call act("No files are moving", waits) %}{{ next() }}{% endcall %}
@@ -30,7 +30,7 @@
 {% if running %}{% call act("Moving " ~ [done + 1, n]|min ~ " of " ~ n ~ (": " ~ now if now else ""), "You can close this page.", (done, n)) %}{% endcall %}
 {% elif waiting %}{% call act(count(waiting|length, "file") ~ " still to move", moves.paused ~ "." if moves.paused else "") %}{{ post("/moves/cancel", ("Cancel the other file" if waiting|length == 1 else "Cancel the other " ~ waiting|length) if done else "Cancel", "second") }}{{ post("/moves/continue", "Continue moving " ~ count(waiting|length, "file"), "main") }}{% endcall %}
 {% elif unsettled %}{% call act("Moving was interrupted", moves.paused ~ "." if moves.paused else "") %}{{ post("/moves/continue", "Check and continue", "main") }}{% endcall %}
-{% else %}{% call act(title(), waits) %}{% if done %}{{ undo() }}{% endif %}{{ next() }}{% endcall %}{% endif %}
+{% else %}{% call act(title(), ("You can undo this here, or later in History. " if done else "") ~ waits) %}{% if done %}{{ undo() }}{% endif %}{{ next() }}{% endcall %}{% endif %}
 {% if busy %}<div class="notes"><div class="w">{% call msg("problem") %}<p><strong>The app is busy with something else, such as matching files, so nothing was done.</strong> Try again when it has finished.</p>{% endcall %}</div></div>{% endif %}
 {% endif %}
 {% if n %}

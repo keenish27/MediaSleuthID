@@ -11,7 +11,7 @@
 {% macro table(plans) %}<table class="t-names">{{ heads() }}{% for one in plans if one.changes|length > 1 %}<tbody class="lk2">{{ rows(one) }}</tbody>{% endfor %}
 {% for one in plans if one.changes|length == 1 %}{% if loop.first %}<tbody>{% endif %}{{ rows(one) }}{% if loop.last %}</tbody>{% endif %}{% endfor %}</table>{% endmacro %}
 {% block page %}
-{% call top("Check the new names", kit.steps(3, "Rename")) %}<p class="lead">The files stay in {{ kit.path(folder) }}, and only their names change.</p>{% endcall %}
+{% call top("Check the new names", kit.steps(3, "Rename")) %}<p class="lead">{% if not away %}{{ "The file stays" if many == 1 else "The files stay" }} in {{ kit.path(folder) }}, and only {{ "its name changes" if many == 1 else "their names change" }}.{% elif many == 1 %}The file stays inside {{ kit.path(folder) }}, but goes to another folder there.{% else %}The files stay inside {{ kit.path(folder) }}, but {{ "all" if away == many else away }} of them {{ "goes" if away == 1 else "go" }} to another folder there.{% endif %}</p>{% endcall %}
 <form method="post" action="{{ "/fix/approve" if ready else "/fix" }}">
 {% for one in plans %}{% for change in one.changes %}<input type="hidden" name="file" value="{{ change.item.id }}">{% endfor %}{% endfor %}
 <input type="hidden" name="digest" value="{{ digest }}">

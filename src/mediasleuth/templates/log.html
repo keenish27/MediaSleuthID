@@ -2,7 +2,7 @@
 {% from "_kit.html" import top, act with context %}
 {% set current = "Settings" %}
 {% block title %}Log{% endblock %}
-{% block page %}{% call top("Log of matching " ~ batch.id) %}{% endcall %}
-{% call act("What the app wrote down") %}<a class="btn second" href="/logs">Back to logs</a><a class="btn second" href="/batch/{{ batch.id }}">See its results</a><a class="btn main" href="/batch/{{ batch.id }}/log.txt">Download the log</a>{% endcall %}
+{% block page %}{% call top("Log") %}<p class="lead">{{ when }}</p>{% endcall %}
+{% call act("What the app wrote down") %}<a class="btn second" href="/logs">Back to Logs</a><a class="btn second" href="/batch/{{ batch.id }}">See its results</a><a class="btn main" href="/batch/{{ batch.id }}/log.txt">Download the log</a>{% endcall %}
 <div class="w ph2"><div class="sheet"><pre>{% for line in lines %}{{ line }}
 {% endfor %}</pre></div></div>{% endblock %}

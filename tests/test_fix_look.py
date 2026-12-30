@@ -103,7 +103,7 @@ def test_no_word_about_linked_files_without_any(fix):  # noqa: F811
 def test_strip_counts_and_leads_to_the_new_names(fix):  # noqa: F811
     fix.swap()
     text = words(bar(fix.page()))
-    assert "of 2 files selected" in text and "Nothing is renamed yet." in text and "Next: see new names" in text
+    assert "of 2 files included" in text and "Nothing is renamed yet." in text and "Next: see new names" in text
 
 
 def test_the_reason_has_its_number_here_too(fix):  # noqa: F811
@@ -145,17 +145,17 @@ def test_everything_right_says_so(fix):  # noqa: F811
     fix.add(named("S04E01"), "S04E01")
     fix.add(named("S04E02"), "S04E02")
     text = words(fix.page())
-    assert "Everyone is who they say they are." in text and "All 2 names match what the app found" in text
+    assert "All the names are right." in text and "All 2 names match what the app found" in text
     assert "Next:" not in fix.page()
     fix.add("Season 04/x.mkv")
-    assert "Everyone is who" not in words(fix.page())
+    assert "All the names are right" not in words(fix.page())
 
 
 def test_not_everything_is_right_while_a_video_is_unmatched(fix):  # noqa: F811
     fix.add(named("S04E01"), "S04E01")
     fix.put(named("S04E02"))
     text = words(fix.page())
-    assert "Everyone is who" not in text and "The app hasn't looked at 1 file yet" in text
+    assert "All the names are right" not in text and "The app hasn't looked at 1 file yet" in text
 
 
 def test_undo_all_after_renaming(fix):  # noqa: F811
@@ -173,7 +173,7 @@ def test_undo_all_after_renaming(fix):  # noqa: F811
 def test_renamed_page_is_shown_once(fix):  # noqa: F811
     fix.swap()
     fix.approve(fix.check())
-    assert "Everyone is who they say they are." in words(fix.page())
+    assert "All the names are right." in words(fix.page())
 
 
 def test_protected_folder_has_nothing_to_select(fix):  # noqa: F811
@@ -185,14 +185,14 @@ def test_protected_folder_has_nothing_to_select(fix):  # noqa: F811
     assert all(row.ticked is None for row in fix.store.review_rows())
 
 
-def test_check_page_says_selected_and_leads_to_the_file_in_the_way(fix):  # noqa: F811
+def test_check_page_says_included_and_leads_to_the_file_in_the_way(fix):  # noqa: F811
     ids = fix.ring()
     fix.add("Season 03/a.mkv", "S03E01")
     page = fix.check(untick={ids[2]}).html
-    assert "Select it too, or choose its episode first." in page and "Tick" not in page
+    assert "Include it too, or choose its episode first." in page and "Tick" not in page
     assert f'href="/fix?open={ids[2]}"' in page
     fix.add("Season 03/b.mkv", "S03E01")
-    assert "Another selected file would get the same name" in fix.check().html
+    assert "Another included file would get the same name" in fix.check().html
 
 
 @pytest.mark.parametrize("status, says", [("working", "Renaming was interrupted"),

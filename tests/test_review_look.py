@@ -68,7 +68,7 @@ def test_strip_says_what_to_do_and_leads_to_the_new_names(review):  # noqa: F811
     review.add("a.mkv")
     review.add("b.mkv", E2, "likely")
     strip = page_strip(review.page())
-    assert "of 2 files selected" in strip and "Nothing is renamed yet." in strip and "Next: see new names" in strip
+    assert "of 2 files included" in strip and "Nothing is renamed yet." in strip and "Next: see new names" in strip
     assert "Include at least one file" in strip
 
 

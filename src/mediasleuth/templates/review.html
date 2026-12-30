@@ -34,8 +34,8 @@
 {% else %}{% call act(picked, some) %}<button class="btn main"><span class="nph">Next: see new names</span><span class="ph">Next: new names (<span class="live"></span>)</span></button>{% endcall %}{% endif %}
 </form>{% endif %}
 {% endblock %}
-{% set picked %}<span class="live" data-n="{{ ticked }}"></span> of {{ count(total, "file") }} selected{% endset %}
-{% set some %}<span class="some">Check the ones that look right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
+{% set picked %}<span class="live" data-n="{{ ticked }}"></span> of {{ count(total, "file") }} included{% endset %}
+{% set some %}<span class="some">Include the ones that are right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
 {# The answer in words: `S01E02 Low Tide`, or `Moth (1995)` for a movie. #}
 {% macro answer(item, movies) %}{% if item.row.pick or movies or not item.guesses %}<b>{{ item.choice }}</b>{% else %}<b>{{ item.guesses[0].code }}</b> {{ item.guesses[0].title }}{% endif %}{% endmacro %}
 {% macro notes() %}{% if error and sections or reopened and sections or (batch and batch.status == "running") or open_moves or gone or undone or speech %}<div class="notes"><div class="w">
@@ -44,6 +44,6 @@
 {% if batch and batch.status == "running" %}{% call msg("note") %}<p><strong>The app is still matching.</strong> More files may appear. <a href="/batch/{{ batch.id }}?watching=1">See progress</a></p>{% endcall %}{% endif %}
 {% if open_moves %}{% call msg("note") %}<p>{{ count(open_moves, "approved file") }} {{ "hasn’t" if open_moves == 1 else "haven’t" }} moved yet. <a href="/moves">Finish moving</a></p>{% endcall %}{% endif %}
 {% if gone %}{% call msg("note") %}<p><strong>{{ count(gone|length, "file is", "files are") }} no longer in Input:</strong> {{ gone|join(", ") }}. {{ "It was" if gone|length == 1 else "They were" }} moved, renamed or deleted outside the app.</p>{% endcall %}{% endif %}
-{% if undone %}{% call msg("note") %}<p>You undid {{ count(undone, "file") }}, so {{ "it isn’t" if undone == 1 else "they aren’t" }} selected.</p>{% endcall %}{% endif %}
+{% if undone %}{% call msg("note") %}<p>You undid {{ count(undone, "file") }}, so {{ "it isn’t" if undone == 1 else "they aren’t" }} included.</p>{% endcall %}{% endif %}
 {% if speech %}{% call msg("note") %}<p>{{ speech|said }}, so files without subtitles are harder to match. <a href="/settings/listening">How to set it up</a></p>{% endcall %}{% endif %}
 </div></div>{% endif %}{% endmacro %}

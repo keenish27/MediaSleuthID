@@ -257,7 +257,7 @@ def test_list_groups_and_counts(fix):
 
 def test_already_right_files_have_no_tick_box(fix):
     fix.add(named("S04E01"), "S04E01")
-    assert 'name="tick"' not in fix.page() and "Everyone is who they say they are" in fix.page()
+    assert 'name="tick"' not in fix.page() and "All the names are right" in fix.page()
 
 
 def test_likely_starts_unticked_and_ticks_are_remembered(fix):
@@ -352,7 +352,7 @@ def test_blocked_ring_names_the_file_to_tick(fix):
     fix.add("Season 03/a.mkv", "S03E01")
     checked = fix.check(untick={ids[2]})
     name = Path(named("S04E03")).name
-    assert f"“{name}” still has a name that is needed here. Select it too" in checked.html
+    assert f"“{name}” still has a name that is needed here. Include it too" in checked.html
     assert "Rename 1 file<" in checked.html
     fix.approve(checked)
     assert (fix.root / named("S03E01")).exists() and "a.mkv" not in str(list(fix.files()))

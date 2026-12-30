@@ -817,7 +817,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
 
     @app.get("/batch/{batch_id}/log")
     def show_log(request: Request, batch_id: int):
-        return page(request, "log.html", batch=existing_batch(batch_id),
+        return page(request, "log.html", batch=(batch := existing_batch(batch_id)), when=when(batch["started_at"]),
                     lines=store.read_log(batch_id))
 
     @app.get("/batch/{batch_id}/log.txt")

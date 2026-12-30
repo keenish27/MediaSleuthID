@@ -358,7 +358,7 @@ def test_tick_on_an_old_page_does_not_approve_a_newer_match(review):
     review.add("a.mkv", kind="likely")
     old_page = review.form(tick={1})
     review.add("a.mkv", E2, "likely", content=b"a.mkv" * 100)
-    assert "The match for a selected file has changed." in review.send("/review/check", old_page).html
+    assert "The match for an included file has changed." in review.send("/review/check", old_page).html
     assert review.ticked() == set()
 
 

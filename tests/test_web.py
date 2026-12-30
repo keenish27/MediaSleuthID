@@ -371,7 +371,7 @@ def test_go_opens_batch(site):
     site.finish()
     page = site.get(f"/batch/{batch}").text
     assert "S04E01" in page and "Strong" in page and 'http-equiv="refresh"' not in page
-    assert f'href="/batch/{batch}/log">Open the log</a>' in page and 'href="/logs">Back to logs</a>' in page
+    assert f'href="/batch/{batch}/log">Open the log</a>' in page and 'href="/logs">Back to Logs</a>' in page
     assert site.get(f"/batch/{batch}?watching=1").url.path == "/review"
     log = site.get(f"/batch/{batch}/log.txt")
     assert "Finished" in log.text and "attachment" in log.headers["content-disposition"]
