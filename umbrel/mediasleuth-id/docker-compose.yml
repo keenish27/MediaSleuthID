@@ -16,7 +16,7 @@ services:
     init: true
     restart: on-failure
     stop_grace_period: 1m
-    cpus: 2
+    cpu_shares: 512  # half the usual, so other apps go first when the processor is busy
     mem_limit: 2g
     cap_drop:
       - ALL

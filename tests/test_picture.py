@@ -176,6 +176,25 @@ def test_both_engines_read_the_same(reader):
         assert usual(shown(text)).txts == intel(shown(text)).txts
 
 
+@pytest.mark.parametrize("free, kept", [({0, 1, 2, 3}, [2, 3]), ({1, 5, 7}, [5, 7]), ({0}, [0])])
+def test_reading_keeps_to_two_cores(monkeypatch, free, kept):
+    chosen = []
+    monkeypatch.setattr(worker.os, "sched_getaffinity", lambda who: free, raising=False)
+    monkeypatch.setattr(worker.os, "sched_setaffinity", lambda who, cores: chosen.append((who, cores)), raising=False)
+    monkeypatch.setattr(worker, "read_screen", lambda path, intel: chosen.append(path) or ([], ""))
+    worker.main(["screen", "v.mkv"])
+    assert chosen == [(0, kept), "v.mkv"]
+
+
+def test_reading_works_where_cores_cannot_be_chosen(monkeypatch):
+    def refused(*_):
+        raise PermissionError
+    monkeypatch.setattr(worker.os, "sched_getaffinity", refused, raising=False)
+    worker.keep_to_few_cores()
+    monkeypatch.delattr(worker.os, "sched_getaffinity")
+    worker.keep_to_few_cores()
+
+
 def test_time_held_back_by_the_limit(tmp_path):
     stat = tmp_path / "cpu.stat"
     stat.write_text("usage_usec 9000000\nnr_throttled 4\nthrottled_usec 2500000\n")

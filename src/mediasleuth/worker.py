@@ -8,6 +8,7 @@ Prints JSON. Loads the heavy libraries only here, never in the web app.
 
 import json
 import logging
+import os
 import resource
 import subprocess
 import sys
@@ -21,7 +22,7 @@ READ_FIRST_S = 300
 READ_AT_MOST_S = 600  # if the writer's and the director's credit weren't both shown by then
 AFTER_CREDITS_S = 10  # a name can appear a moment after "Directed by"
 LISTEN_FIRST_S = 2 * 3600
-THREADS = 2
+THREADS = 2  # and as many cores
 _WIDEST = 1280
 _BLANK = 4      # brightness spread below which a frame is blank
 _CHANGED = 12   # brightness change that makes a frame worth reading
@@ -194,7 +195,16 @@ def read_speech(path: str, model_folder: str, track: str) -> list[tuple[float, f
     return [(s.start, s.end, s.text) for s in segments]
 
 
+def keep_to_few_cores() -> None:
+    """Leave the other cores to the app's pages and to other apps. What this starts, such as ffmpeg, keeps to them too."""
+    try:
+        os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[-THREADS:])
+    except (AttributeError, OSError):  # macOS can't, and a server may not allow it
+        pass
+
+
 def main(arguments: list[str]) -> None:
+    keep_to_few_cores()
     match arguments:
         case ["screen", path]:
             print(json.dumps(read_screen(path, is_intel())))

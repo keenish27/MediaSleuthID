@@ -20,7 +20,7 @@ from pathlib import Path
 
 NAME, PORT, HOST = "mediasleuth-trial", 18484, "umbrel.local:8484"
 GIVEN = "My made-up & test"  # the folder with videos, as it is called outside the container
-LIMITS = ("--memory", "2g", "--cpus", "2", "--init", "--user", "1000:1000",
+LIMITS = ("--memory", "2g", "--cpu-shares", "512", "--init", "--user", "1000:1000",
           "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true")
 SAID = "The quick brown fox jumps over the lazy dog. Every ship in the harbor waited for the morning tide."
 MADE_UP = {"tmdb_key": "MADEUPTMDBKEY", "os_key": "MADEUPOSKEY", "os_login": "none"}
@@ -153,6 +153,22 @@ def main(image: str) -> None:
             subprocess.run(["sudo", "chown", "-R", str(os.getuid()), made], check=True)
 
 
+def pages_during_a_match(one: Browser) -> None:
+    cores = docker("exec", NAME, "python", "-c", "import os; from mediasleuth import worker; worker.keep_to_few_cores(); "
+                                                 "print(os.cpu_count(), len(os.sched_getaffinity(0)))").split()
+    ok(f"reading keeps to {cores[1]} of {cores[0]} cores", int(cores[1]) == min(2, int(cores[0])))
+    docker("exec", "--detach", NAME, "sh", "-c", "while nice -n 10 python -m mediasleuth.worker speech /videos/made-up.mkv "
+                                                 "/opt/speech 1 >/dev/null 2>&1; do touch /tmp/read; done")
+    took = []
+    for _ in range(40):
+        began = time.monotonic()
+        status = one.ask("/settings")[0]
+        took.append(time.monotonic() - began if status == 200 else 99)
+        time.sleep(0.5)
+    ok("a video was read meanwhile", docker("exec", NAME, "ls", "/tmp/read", check=False).strip() == "/tmp/read")
+    ok(f"pages open during a match, in {sorted(took)[20]:.2f} s and at most {max(took):.2f}", max(took) < 2)
+
+
 def try_the_app(image: str, place: Path) -> None:
     start(image, place)
     one = Browser()
@@ -183,6 +199,7 @@ def try_the_app(image: str, place: Path) -> None:
     logs += docker("logs", NAME)
     ok("nor in the log", "MADEUP" not in logs and PASSWORD not in logs)
     print(docker("stats", "--no-stream", "--format", "memory while idle: {{.MemUsage}}", NAME).strip())
+    pages_during_a_match(one)
     logs = stop()
 
     # what a restored backup holds: the copies, but not the live database or the encryption key
