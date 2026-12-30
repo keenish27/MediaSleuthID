@@ -48,8 +48,8 @@ def test_the_page_shows_the_show_and_its_parts(running):
     said = words(page.replace("<", " <"))
     assert "Night Show : reading the text on screen" in said
     assert "3 files Matching now Season 2: c.mkv" in said
-    assert ("Subtitles Done, 3 files Text on screen File 2 of the 2 that need it Listening Only if needed "
-            "Compare At the end") in said
+    assert ("Subtitles in your files Done, 3 files Text on screen File 2 of the 2 that need it Listening Only if needed "
+            "Compare At the end. Downloads subtitles only if needed") in said
     assert "can finish before the bar is full" in said
     assert title(page) == "Text on screen · MediaSleuthID: Night Show"
     assert page.count('id="working"') == page.count('href="#working"') == 1

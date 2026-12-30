@@ -18,7 +18,7 @@ from .reading_times import GUESS
 
 COMPARE = "compare"
 # what each part is called, its icon, its name in the browser tab, and what the app does in it
-PARTS = {"subtitles": ("Subtitles", "subtitle-file", "Subtitles", "reading subtitles"),
+PARTS = {"subtitles": ("Subtitles in your files", "subtitle-file", "Subtitles", "reading subtitles"),
          "screen": ("Text on screen", "title-card", "Text on screen", "reading the text on screen"),
          "spoken": ("Listening", "what-is-said", "Listening", "listening to what is said"),
          COMPARE: ("Compare", "match", "Comparing", "comparing, and getting subtitles if needed")}
@@ -192,7 +192,8 @@ class Whole:
         found = []
         for part in order:
             name, icon, *_ = PARTS[part]
-            state, note = "next", "Only if needed" if part in ("screen", "spoken") else "At the end" if part == COMPARE else ""
+            state, note = "next", "Only if needed" if part in ("screen", "spoken") else (
+                "At the end. Downloads subtitles only if needed") if part == COMPARE else ""
             if part == "subtitles":
                 finished = {file.key for file in self.todo[:self.done]}
                 done = len(files) if self.place >= 0 else sum(file.key in finished for file in files)

@@ -290,7 +290,7 @@ def test_the_weights_stay_the_same_during_a_match(world):  # noqa: F811
 def test_a_show_from_fix_names(world):  # noqa: F811
     root = library_world(world, {"Season 04/c.mkv": 3, "Season 03/a.mkv": 301, "Season 03/b.mkv": None, "Season 04/d.mkv": None})
     seen = check(watch(world, names_in=root))
-    assert [part.name for part in seen[0].parts(0)] == ["Subtitles", "Text on screen", "Listening", "Compare"]
+    assert [part.name for part in seen[0].parts(0)] == ["Subtitles in your files", "Text on screen", "Listening", "Compare"]
     assert list(dict.fromkeys(whole.tab for whole in seen if whole.tab != "Matching")) == [
         "Subtitles", "Text on screen", "Listening", "Comparing"]
     run = ShowRun.of(read_show(root))
