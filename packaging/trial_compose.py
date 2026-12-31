@@ -85,7 +85,7 @@ class Browser:
         fields = [{name: html.unescape(value) for name, value in re.findall(r'([\w-]+)="([^"]*)"', tag)} | {"on": " checked" in tag}
                   for tag in re.findall(r"<input[^>]*>", found[0])]
         return self.ask(action, [(field["name"], field.get("value", "")) for field in fields
-                                 if field.get("type") not in ("checkbox", "radio") or field["on"] or field["name"] == "tick"])
+                                 if field.get("type") not in ("checkbox", "radio") or field["on"] or field.get("name") == "tick"])
 
 
 def until(what: str, happened: Callable[[], object], seconds: int = 120) -> None:

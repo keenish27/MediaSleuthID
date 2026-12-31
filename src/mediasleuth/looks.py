@@ -76,6 +76,9 @@ class Kit:
         return Markup('<script src="{0}" data-seconds="{1}" defer></script>'
                       '<noscript><meta http-equiv="refresh" content="{1}"></noscript>').format(self.shared("live.js"), seconds)
 
+    def ticks(self) -> Markup:
+        return Markup('<script src="{}" defer></script>').format(self.shared("ticks.js"))
+
     def folds(self) -> Markup:
         """For the head of a page with groups of files that fold away."""
         return Markup('<script src="{}" defer></script>').format(self.shared("folds.js"))

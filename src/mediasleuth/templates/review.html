@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% from "_kit.html" import top, act, msg, still, count, to_keys, key_could_help, match_again, group with context %}
+{% from "_kit.html" import top, act, msg, still, count, to_keys, key_could_help, match_again, group, every with context %}
 {% set body = "review" ~ (" away" if away) %}
 {% block title %}Review matches{% endblock %}
-{% block refresh %}{% if sections %}{{ kit.folds() }}{% endif %}{% endblock %}
+{% block refresh %}{% if sections %}{{ kit.folds() }}{{ kit.ticks() }}{% endif %}{% endblock %}
 {% block page %}
 {% if not sections and not away %}
 {% call top("Nothing to review", "", "top-empty") %}<p class="lead">When files have been matched, you approve them here.</p>{% endcall %}
@@ -21,6 +21,7 @@
 <p class="counts">{% for kind, many in section.counts.items() %}<a href="#file-{{ (section["items"]|selectattr("kind", "equalto", kind)|first).id }}">{{ many }} {{ kind }}</a>{{ "" if loop.last else ", " }}{% endfor %}.</p></div>
 {% if section.counts["Needs subtitles"] and notices.get(section.title) %}{% call msg("note") %}<p><strong>Matching stopped before {{ count(section.counts["Needs subtitles"], "file was", "files were") }} settled.</strong> {{ notices.get(section.title)|said }}{{ to_keys(notices.get(section.title)) }}</p>{% endcall %}{% endif %}
 {{ key_could_help(section["items"]|selectattr("could_use_key")|list|length) }}
+{% if not away %}{{ every(section.title) }}{% endif %}
 <table class="t2 cols"><thead><tr><th scope="col">Include</th><th scope="col"><span class="vh">Picture</span></th><th scope="col">File</th><th scope="col">Match</th><th scope="col">How sure, and why {{ kit.sure_tip(number=nth) }}</th><th scope="col"><span class="vh">Action</span></th></tr></thead><tbody>
 {% for item in section["items"] %}{% set can = item.kind in ("Strong", "Likely", "Your choice") %}{% set also = same.get(item.id) %}
 <tr id="file-{{ item.id }}"{% if not can %} class="off"{% elif also %} class="same"{% endif %}><td class="cb"><input type="hidden" name="row" value="{{ item.id }}"><input type="hidden" name="seen-{{ item.id }}" value="{{ item.seen }}">{% if can %}<label><input type="checkbox" name="tick" value="{{ item.id }}"{% if item.ticked %} checked{% endif %}{% if not item.can_tick %} disabled{% endif %} aria-label="Include {{ item.row.file.path.name }} as {{ item.choice }}, {{ item.kind }}"></label>{% endif %}</td>

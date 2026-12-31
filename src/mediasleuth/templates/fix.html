@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help, match_again, group as fold, in_parts with context %}
+{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help, match_again, group as fold, every, in_parts with context %}
 {% set current = "Fix names" %}
 {% set body = "renamed moved" if renamed else "fixn" %}
 {% set n = reading.unmatched if reading else 0 %}
 {% set wrong, unsure, wording, probable, right = (reading.of("wrong"), reading.of("unsure"), reading.of("wording"), reading.of("probable"), reading.of("right")) if reading else ([], [], [], [], []) %}
 {% set matching_now = batch and batch.status == "running" %}
 {% set fine = (right or probable) and not (wrong or unsure or wording or n) %}
-{% block refresh %}{% if fixes.running %}{{ kit.live(2) }}{% elif reading %}{{ kit.folds() }}{% endif %}{% endblock %}
+{% block refresh %}{% if fixes.running %}{{ kit.live(2) }}{% elif reading %}{{ kit.folds() }}{{ kit.ticks() }}{% endif %}{% endblock %}
 {% macro half_videos() %}{{ count(half|map(attribute="files")|sum(start=())|selectattr("video")|list|length, "file is", "files are") }}{% endmacro %}
 {% macro title() %}{% if fixes.running %}Renaming files{% elif interrupted %}Renaming was interrupted{% elif half %}{{ half_videos() }} only partly renamed{% elif fixes.paused and waiting %}Renaming is paused{% elif waiting %}{{ sizes(waiting) }} {{ "is" if sizes(waiting) == "1 file" else "are" }} waiting to be renamed{% elif renamed %}{{ count(renamed|length, "file") }} renamed{% elif reading %}{{ reading.show.name }}{% elif folder %}{{ folder.name }}{% else %}Fix names{% endif %}{% endmacro %}
 {% block title %}{{ title() }}{% endblock %}
@@ -39,7 +39,7 @@
 {# One box for files that swap names or are parts of one episode, since none of them can change alone. #}
 {% macro swap(group) %}{% set n = group|length %}{% set split = one_episode(group) %}{% set first = group[0].item %}{% set can = not protected %}<tr class="swap{{ "" if can else " off" }}"><td class="cb">{% if can %}<label><input type="checkbox" class="all" id="swap-{{ first.id }}" name="tick" value="{{ group|map(attribute="item.id")|join(" ") }}"{% if first.ticked %} checked{% endif %}></label>{% endif %}</td><td colspan="5"><label{% if can %} for="swap-{{ first.id }}"{% endif %}><b>{% if split %}One episode in {{ n }} files{% else %}{{ "Swap these 2 names" if n == 2 else "Change these " ~ n ~ " names together" }}{% endif %}</b> <span class="sub">{% if split %}With these names, Plex shows them as one episode. If it already shows each file as its own episode, leave them as they are.{% if group|map(attribute="old.suffix")|map("lower")|unique|list|length > 1 %} Plex needs every part in the same format, and these differ.{% endif %}{% elif not swaps(group) %}Some are parts of one episode, or need a name that another one has, so they change together.{% else %}{{ "The files have" if n == 2 else "Each file has" }} {{ "each other’s names" if n == 2 else "another one’s name" }}, so they change together.{% endif %}</span>{% if can %} <span class="sub stays">Not included, {{ "both" if n == 2 else "all " ~ n }} keep their names</span>{% endif %}</label></td></tr>{% endmacro %}
 {% macro heads(third, id) %}<thead><tr><th scope="col">Include</th><th scope="col"><span class="vh">Picture</span></th><th scope="col">Current name</th><th scope="col">{{ third }}</th><th scope="col">How sure, and why {{ kit.sure_tip(number=id) }}</th><th scope="col"><span class="vh">Action</span></th></tr></thead>{% endmacro %}
-{% macro minor(id, title, changes, note, third) %}{% if changes %}<section class="sheet" aria-labelledby="{{ id }}">{% call fold(id, title ~ " (" ~ changes|length ~ ")") %}<p>{{ note }}</p><table class="t2 cols fixt">{{ heads(third, id) }}<tbody>{% for change in changes %}{{ row(change) }}{% endfor %}</tbody></table>{% endcall %}</section>{% endif %}{% endmacro %}
+{% macro minor(id, title, changes, note, third) %}{% if changes %}<section class="sheet" aria-labelledby="{{ id }}">{% call fold(id, title ~ " (" ~ changes|length ~ ")") %}<p>{{ note }}</p>{% if id == "wording" and not protected %}{{ every(title) }}{% endif %}<table class="t2 cols fixt">{{ heads(third, id) }}<tbody>{% for change in changes %}{{ row(change) }}{% endfor %}</tbody></table>{% endcall %}</section>{% endif %}{% endmacro %}
 
 {% macro about() %}<p class="lead path2">{{ kit.path(folder) }}</p>{% endmacro %}
 {% macro which() %}<p class="ft2 which">{% if reading %}<span>{% if group.ready %}{{ group.title }}, {{ count(reading.show.videos|length, "file") }}{% else %}{{ group.problem|said }}{% endif %} <a href="/fix/show">{{ "Wrong show or season?" if group.ready else "Choose the show and seasons" }}</a></span>{% endif %}<a href="{{ others }}">Choose another show’s folder</a></p>{% endmacro %}
@@ -99,7 +99,7 @@
 {# The Enter key presses a form's first button. #}
 <button class="vh" tabindex="-1" aria-hidden="true"{% if protected %} disabled{% endif %}>Next</button>
 {{ alerts() }}{{ notes() }}<div class="w ph2">{{ which() }}{{ again() }}
-{% if wrong %}<section class="sheet" aria-labelledby="wrong">{% call fold("wrong", "Names to fix (" ~ wrong|length ~ ")") %}<table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, shared, needs in linked %}<tbody{% if changes|length > 1 %} class="lk2"{% endif %}>{% if shared %}{{ swap(changes) }}{% endif %}{% for change in changes %}{{ row(change, needs.get(change.item.id, ""), shared) }}{% endfor %}</tbody>{% endfor %}</table>{% endcall %}</section>{% endif %}
+{% if wrong %}<section class="sheet" aria-labelledby="wrong">{% call fold("wrong", "Names to fix (" ~ wrong|length ~ ")") %}{% if not protected %}{{ every("Names to fix") }}{% endif %}<table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, shared, needs in linked %}<tbody{% if changes|length > 1 %} class="lk2"{% endif %}>{% if shared %}{{ swap(changes) }}{% endif %}{% for change in changes %}{{ row(change, needs.get(change.item.id, ""), shared) }}{% endfor %}</tbody>{% endfor %}</table>{% endcall %}</section>{% endif %}
 {{ minor("unsure", "Unsure", unsure, "The app can’t tell. Choose the episode, or leave the name as it is.", "Really is") }}
 {{ minor("wording", "Right episode, written differently", wording, "These stay as they are unless you include them.", "New name") }}
 {{ likely_right() }}

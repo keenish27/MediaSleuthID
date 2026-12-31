@@ -323,3 +323,4 @@ mark.df,.pn mark.df{color:var(--ink);background:var(--mk)}
 .t2 .differs,.fo.differs{color:var(--ink)}.fo.differs{display:block;margin-top:3px}
 @media (min-width:901px){.fixt th:nth-child(3){width:24%}.fixt th:nth-child(4){width:22%}}
 @media (max-width:900px){.fixt .ma:has(.newn){margin:4px 0 0 var(--tl,26px)}.newn{margin-right:10px}[data-look="night-shift"]{--tl:24px}[data-look="paperback"]{--tl:28px}[data-look="paperback"] .fixt .tg{padding-left:12px}}
+.every{--box:24px;width:fit-content;padding:0 12px 0 calc(28px - var(--box)/2);margin-top:6px}[data-look="paperback"] .every{--box:28px}@media (max-width:900px){.every{padding-left:calc(22px - var(--box)/2)}}.every[hidden]{display:none}.every input:indeterminate{background:var(--on);border-color:var(--on)}.every input:indeterminate::before{content:"";width:12px;height:3px;background:var(--on-ink)}
