@@ -315,3 +315,11 @@ summary>.ic,.oc .ic{transition:transform .26s cubic-bezier(.3,0,.2,1)}.hg2{trans
 .ph2 .grp h2{font-size:26px;line-height:1.2}@media (max-width:700px){.ph2 .grp h2{font-size:23px}}
 @media (min-width:701px){.grp .gh2h{display:flex;flex-flow:row-reverse wrap;justify-content:space-between}}[data-look="case-board"] .band .many{margin-left:0}
 [data-look="case-board"] .band:last-child{padding-bottom:44px}
+/* An old and a new name set alike, so that they wrap alike, with the words that change marked. Never by color alone. */
+:root{--mk:var(--manila)}[data-look="night-shift"]{--mk:light-dark(#ffe2ae,#5c4a26)}[data-look="paperback"]{--mk:light-dark(#f7cf6b,#6b4a0d)}
+.df,.pn .df{color:inherit;background:color-mix(in srgb,currentColor 16%,transparent);border-bottom:2px solid currentColor;padding-inline:2px;margin-inline:-2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+mark.df,.pn mark.df{color:var(--ink);background:var(--mk)}
+.fixt .tg,.fixt .newn{font-size:16px;line-height:1.5}.newn{display:block;color:var(--ink)}.newn b{font-weight:700}
+.t2 .differs,.fo.differs{color:var(--ink)}.fo.differs{display:block;margin-top:3px}
+@media (min-width:901px){.fixt th:nth-child(3){width:24%}.fixt th:nth-child(4){width:22%}}
+@media (max-width:900px){.fixt .ma:has(.newn){margin:4px 0 0 var(--tl,26px)}.newn{margin-right:10px}[data-look="night-shift"]{--tl:24px}[data-look="paperback"]{--tl:28px}[data-look="paperback"] .fixt .tg{padding-left:12px}}

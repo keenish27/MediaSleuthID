@@ -34,3 +34,5 @@
 {% macro still(prefix, item) %}{% if item.row.result.duration_s %}<img src="{{ prefix }}/{{ item.id }}/frame/2.jpg?v={{ item.row.file.mtime_ns }}" alt="" width="320" height="180" loading="lazy">{% else %}<span class="noart">{{ kit.icon("file") }}</span>{% endif %}{% endmacro %}
 {# A group of files that folds away. `many` is said beside the title. The script keeps it closed when the page comes back. #}
 {% macro group(id, title, many="") %}<details class="grp" open><summary>{{ kit.icon("chevron") }}<h2 id="{{ id }}">{{ title }}</h2>{% if many %}<span class="many">{{ many }}</span>{% endif %}</summary><div class="fd">{{ caller() }}</div></details>{% endmacro %}
+{# A name from difference(), with the words that change marked. #}
+{% macro in_parts(parts, mark="span") %}{% macro said(pieces) %}{% for text, changed in pieces %}{% if changed %}<{{ mark }} class="df">{{ kit.name(text) }}</{{ mark }}>{% else %}{{ kit.name(text) }}{% endif %}{% endfor %}{% endmacro %}{% if parts[0] %}<span>{{ said(parts[0]) }}</span>{% endif %}<b>{{ said(parts[1]) }}</b><span>{{ said(parts[2]) }}</span>{% endmacro %}

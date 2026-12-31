@@ -21,6 +21,7 @@ from .limit import LIMIT_REACHED, message, reset_of
 from .models import FixSet, NameFix
 from .mover import MovesPaused
 from .names_waiting import forget as forget_waiting, names_waiting, seen
+from .name_difference import difference
 from .naming import TEMP, CannotName, library_path, name_key
 from .renamer import AWAY, NO_NOTES, Renamer
 from .pictures import Pictures, on_its_own
@@ -69,6 +70,10 @@ def name_parts(name: str) -> tuple[str, str, str]:
         return found[1], found[2], found[3] or ""
     stem, dot, ending = name.rpartition(".")
     return ("", stem, dot + ending) if stem else ("", name, "")
+
+
+def _differ(old: Path, new: Path):
+    return difference(old.name, new.name, name_parts, moves=old.parent != new.parent)
 
 
 def in_new_words(problem: str) -> str:
@@ -122,7 +127,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                   "done": done, "temp": TEMP, "sizes": _sizes, "batch": batch, "place": _place,
                   "of_names": of_names, "matching": of_names.name if of_names else "the files in Input",
                   "progress": _progress(sets, latest), "missing_keys": missing_keys()}
-        values |= {"parts": name_parts, "reason": lambda item: choosing.reason(store, item),
+        values |= {"parts": name_parts, "differ": _differ, "reason": lambda item: choosing.reason(store, item),
                    "renamed": sorted((file for one in done for file in one.files if file.video),
                                      key=lambda file: name_key(file.new)) if renamed else [],
                    "pictured": lambda file: file.place is not None or pictures.has(file.old, file.size, file.mtime_ns)}
@@ -291,7 +296,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return page(request, "fix_check.html", status, error=error, folder=reading.show.root,
                     ready=ready, stuck=[one for one in plans if one.problem], digest=digest(plans),
                     many=len(changes), away=sum(change.new.parent != change.old.parent for change in changes),
-                    plans=plans, parts=name_parts, in_the_way=in_the_way, reason=in_new_words,
+                    plans=plans, differ=_differ, in_the_way=in_the_way, reason=in_new_words,
                     inside=lambda path: path.relative_to(reading.show.root),
                     staying=[(path, why) for path, why in reading.show.strays
                              if any(path.parent == video.parent and subtitle_ending(video, path.name)

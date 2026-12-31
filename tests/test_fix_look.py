@@ -43,7 +43,7 @@ def test_sections_come_in_order_and_empty_ones_are_left_out(fix):  # noqa: F811
     places = [text.index(part) for part in ("Names to fix (2)", "Unsure (1)", "written differently (1)",
                                             "Already right (1)", "Left alone (1)")]
     assert places == sorted(places)
-    assert "New name: Atlantic Lighthouses - S03E02 - Older 2.mkv" in text
+    assert "New name Atlantic Lighthouses - S03E02 - Older 2.mkv" in text
 
 
 def test_a_guess_that_is_already_the_name_needs_nothing(fix):  # noqa: F811
@@ -263,3 +263,29 @@ def test_no_match_again_while_matching(fix):  # noqa: F811
     fix.put(named("S04E05"))
     fix.store.start_batch()
     assert "See progress" in fix.page() and "Match again" not in fix.page()
+
+
+def test_a_name_written_differently_shows_what_changes(fix):  # noqa: F811
+    id = fix.add(named("S04E01").replace("Title", "title"), "S04E01")
+    page = fix.page()
+    row = page.split(f'id="file-{id}"')[1].split("</tr>")[0]
+    assert '<span class="df">title</span>' in row and '<mark class="df">Title</mark>' in row
+    assert "Only capital letters change: “title” becomes “Title”." in row.replace("&#8220;", "“")
+    assert f'aria-describedby="differs-{id}"' in row and f'id="differs-{id}"' in row
+    assert "Not included" not in words(row) and "These stay as they are unless you include them." in words(page)
+    checked = fix.check(tick={id}).html
+    assert '<mark class="df">Title</mark>' in checked and "Only capital letters change" in words(checked)
+
+
+def test_a_right_name_in_the_wrong_folder_is_not_called_new(fix):  # noqa: F811
+    id = fix.add(named("S04E01").replace("Season 04", "Season 03"), "S04E01")
+    fix.put(named("S04E02"))
+    row = words(fix.page().split(f'id="file-{id}"')[1].split("</tr>")[0])
+    assert "Only the folder changes." in row and "Goes to Season 04" in row and "New name" not in row
+
+
+def test_a_subtitle_file_shows_what_changes_without_a_note(fix):  # noqa: F811
+    id = fix.add(named("S04E01").replace("Title", "title"), "S04E01")
+    fix.put(named("S04E01", ".en.srt").replace("Title", "title"))
+    checked = fix.check(tick={id}).html
+    assert checked.count('<mark class="df">Title</mark>') == 2 and words(checked).count("Only capital letters change") == 1

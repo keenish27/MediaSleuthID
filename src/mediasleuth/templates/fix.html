@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help, match_again, group as fold with context %}
+{% from "_kit.html" import strip, top, act, tab, msg, count, still, to_keys, key_could_help, match_again, group as fold, in_parts with context %}
 {% set current = "Fix names" %}
 {% set body = "renamed moved" if renamed else "fixn" %}
 {% set n = reading.unmatched if reading else 0 %}
@@ -29,11 +29,11 @@
 {% macro sent(item) %}{% if not protected %}<input type="hidden" name="row" value="{{ item.id }}"><input type="hidden" name="seen-{{ item.id }}" value="{{ item.seen }}">{% endif %}{% endmacro %}
 {% macro edit(change) %}{% set label = "Choose episode" if change.kind == "unsure" else "Edit match" %}<button class="btn" formaction="/fix/open" name="open" value="{{ change.item.id }}" aria-label="{{ label }} for {{ change.old.name }}">{{ label }}</button>{% endmacro %}
 {% macro answer(item) %}{% if item.row.pick or not item.guesses %}<b>{{ item.choice }}</b>{% else %}<b>{{ item.guesses[0].code }}</b> {{ item.guesses[0].title }}{% endif %}{% endmacro %}
-{% macro row(change, needs="", shared=false) %}{% set item = change.item %}{% set can = item.can_tick and not protected and change.kind not in ("unsure", "probable") %}
-<tr id="file-{{ item.id }}"{% if not can %} class="off"{% endif %}><td class="cb">{{ sent(item) }}{% if can and not shared %}<label><input type="checkbox" name="tick" value="{{ item.id }}"{% if item.ticked %} checked{% endif %} aria-label="Rename {{ change.old.name }} to {{ change.new.name }}"></label>{% endif %}</td>
+{% macro row(change, needs="", shared=false) %}{% set item = change.item %}{% set differs = differ(change.old, change.new) if change.kind == "wording" %}{% set can = item.can_tick and not protected and change.kind not in ("unsure", "probable") %}
+<tr id="file-{{ item.id }}"{% if not can %} class="off"{% endif %}><td class="cb">{{ sent(item) }}{% if can and not shared %}<label><input type="checkbox" name="tick" value="{{ item.id }}"{% if item.ticked %} checked{% endif %} aria-label="Rename {{ change.old.name }} to {{ change.new.name }}"{% if differs and differs.note %} aria-describedby="differs-{{ item.id }}"{% endif %}></label>{% endif %}</td>
 <td class="pc">{{ still("/fix", item) }}</td>
-<td class="fi">{{ tag(change.old.name) }}{% if not change.new or change.new.parent != change.old.parent %} <span class="sub">In {{ inside(change.old.parent) if change.old.parent != folder else "the show’s own folder" }}</span>{% endif %}</td>
-<td class="ma">{% if change.kind == "wording" %}<span class="mo">New name: </span><b>{{ kit.name(change.new.name) }}</b>{% elif change.kept %}Keeps its name, but not proven.{% elif change.kind == "probable" %}Same as the app’s best guess, but not proven.{% elif change.kind == "unsure" %}{% if item.guesses %}Best guess: {{ answer(item) }}{% else %}No guess yet{% endif %}{% else %}<span class="mo">Really is </span>{{ answer(item) }}{% endif %}{% if change.new and change.new.parent != change.old.parent and change.kind != "probable" %} <span class="sub">Goes to {{ inside(change.new.parent) }}</span>{% endif %}{% if change.kind != "probable" and not shared %} <span class="sub{{ " stays" if can }}">Not included, keeps its name</span>{% endif %}{% if needs %} <span class="sub">Needs the name that {{ kit.name(needs) }} has now, so include that file too.</span>{% endif %}</td>
+<td class="fi">{% if differs %}<span class="tg">{{ in_parts(differs.old) }}</span>{% else %}{{ tag(change.old.name) }}{% endif %}{% if not change.new or change.new.parent != change.old.parent %} <span class="sub">In {{ inside(change.old.parent) if change.old.parent != folder else "the show’s own folder" }}</span>{% endif %}</td>
+<td class="ma">{% if differs %}{% if change.new.name != change.old.name %}<span class="mo lab">New name</span> <span class="newn">{{ in_parts(differs.new, "mark") }}</span>{% endif %}{% if differs.note %} <span class="sub differs" id="differs-{{ item.id }}">{{ differs.note }}</span>{% endif %}{% elif change.kept %}Keeps its name, but not proven.{% elif change.kind == "probable" %}Same as the app’s best guess, but not proven.{% elif change.kind == "unsure" %}{% if item.guesses %}Best guess: {{ answer(item) }}{% else %}No guess yet{% endif %}{% else %}<span class="mo">Really is </span>{{ answer(item) }}{% endif %}{% if change.new and change.new.parent != change.old.parent and change.kind != "probable" %} <span class="sub">Goes to {{ inside(change.new.parent) }}</span>{% endif %}{% if change.kind not in ("probable", "wording") and not shared %} <span class="sub{{ " stays" if can }}">Not included, keeps its name</span>{% endif %}{% if needs %} <span class="sub">Needs the name that {{ kit.name(needs) }} has now, so include that file too.</span>{% endif %}</td>
 <td class="hs">{% if change.kind != "probable" %}{{ kit.sure(item.kind) }} {% endif %}<span class="why2">{{ reason(item) }}{% for note in item.notes %} {{ note }}{% endfor %}</span></td>
 <td class="ac">{{ edit(change) }}</td></tr>{% endmacro %}
 {# One box for files that swap names, since none of them can change alone. #}
@@ -101,7 +101,7 @@
 {{ alerts() }}{{ notes() }}<div class="w ph2">{{ which() }}{{ again() }}
 {% if wrong %}<section class="sheet" aria-labelledby="wrong">{% call fold("wrong", "Names to fix (" ~ wrong|length ~ ")") %}<table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, shared, needs in linked %}<tbody{% if changes|length > 1 %} class="lk2"{% endif %}>{% if shared %}{{ swap(changes) }}{% endif %}{% for change in changes %}{{ row(change, needs.get(change.item.id, ""), shared) }}{% endfor %}</tbody>{% endfor %}</table>{% endcall %}</section>{% endif %}
 {{ minor("unsure", "Unsure", unsure, "The app can’t tell. Choose the episode, or leave the name as it is.", "Really is") }}
-{{ minor("wording", "Right episode, written differently", wording, "Include any you want written the app’s way.", "New name") }}
+{{ minor("wording", "Right episode, written differently", wording, "These stay as they are unless you include them.", "New name") }}
 {{ likely_right() }}
 {{ rest() }}</div>
 {# Last in the page, so that its number can count the boxes above it. It is shown under the header. #}
