@@ -30,7 +30,7 @@ tagline: Gives ripped video files their proper names
 description: >-
   MediaSleuthID works out which episode or movie each ripped video file is, and shows why. It looks at subtitles in the
   file, title cards, credits, speech and length. You approve each match, and only then is the file moved to your library
-  under its proper name. Moves can be undone.
+  under its proper name, the way Plex or Jellyfin expects it. Moves can be undone.
 
 
   First, choose the folder with your videos in this app's settings on Umbrel. Then open the app and create its login.

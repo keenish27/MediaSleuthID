@@ -320,7 +320,7 @@ def test_parts_keep_their_names_once_they_are_right(fix):  # noqa: F811
 
 def test_parts_in_two_formats_get_a_warning(fix):  # noqa: F811
     split(fix, endings=(".mkv", ".mp4"))
-    assert "Plex needs every part in the same format, and these differ." in words(fix.page())
+    assert "These have different formats, so they may not play as one video." in words(fix.page())
 
 
 def test_edit_match_knows_the_part(fix):  # noqa: F811

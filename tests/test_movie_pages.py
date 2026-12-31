@@ -400,7 +400,7 @@ def test_two_parts_go_in_one_folder_in_both_layouts(review, flat):
         pick(review, id, movie="603", part=str(part))
     assert "The Violet (1999), part 2" in review.page()
     page = approve(review, *ids)
-    assert "Plex needs" not in page
+    assert "different formats" not in page
     assert review.in_finished() == [f"Movies/The Violet (1999)/The Violet (1999) - pt{n}.mkv" for n in (1, 2)]
 
 
@@ -460,7 +460,7 @@ def test_edition_can_be_typed_changed_and_taken_away(review):
 def test_edition_that_is_too_long_is_refused_and_stays_in_the_box(review):
     id = review.add("m.mkv", VIOLET, movie=True)
     answer = pick(review, id, movie="603", edition="x" * 33)
-    assert answer.status_code == 400 and "This edition has 33 characters. Plex allows up to 32." in answer.html
+    assert answer.status_code == 400 and "This edition has 33 characters. An edition can have up to 32." in answer.html
     box = answer.html.split('id="ask-edition"')[1]
     assert "x" * 33 in box and 'aria-describedby="edition-hint edition-problem" aria-invalid="true"' in box
     assert review.store.review_rows()[0].pick is None
@@ -468,7 +468,7 @@ def test_edition_that_is_too_long_is_refused_and_stays_in_the_box(review):
 
 def test_too_long_an_edition_in_a_files_name_cannot_move(review):
     id = review.add(f"The Violet (1999) {{edition-{'x' * 33}}}.mkv", VIOLET, movie=True)
-    assert "This edition has 33 characters. Plex allows up to 32." in review.check(tick=[id]).html
+    assert "This edition has 33 characters. An edition can have up to 32." in review.check(tick=[id]).html
 
 
 def test_another_edition_is_not_a_duplicate(review):
@@ -489,7 +489,7 @@ def test_saying_no_to_a_movie_covers_its_editions(review):
 
 
 def test_parts_in_different_formats_give_a_warning(review):
-    warning = "Plex needs every part in the same format."
+    warning = "Its parts have different formats, so they may not play as one video."
     first, second = review.add("1.mkv", VIOLET, movie=True), review.add("2.mp4", VIOLET, movie=True)
     pick(review, first, movie="603", part="1")
     pick(review, second, movie="603", part="2")
@@ -506,7 +506,7 @@ def test_subtitles_beside_a_part_are_not_another_format(review):
     folder.mkdir(parents=True)
     (folder / "The Violet (1999) - pt1.srt").write_text("x")
     (folder / "The Violet (1999) - pt1.MKV").write_text("x")
-    assert "same format" not in review.check(tick=[id]).html
+    assert "different formats" not in review.check(tick=[id]).html
 
 
 @pytest.mark.parametrize("flat", [True, False])

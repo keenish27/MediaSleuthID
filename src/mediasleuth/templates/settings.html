@@ -15,10 +15,11 @@
 {% for works, text in checks %}{% call msg("done" if works else "problem", focus=not loop.previtem or loop.previtem[0]) %}<p><strong>{{ "Works" if works else "Problem" }}:</strong> {{ text }}</p>{% endcall %}{% endfor %}
 </div></div>{% endif %}
 <div class="w ph2"><div class="sheet rows3">
-<section aria-labelledby="folders"><h2 id="folders">Folders</h2><ul class="rows2">
+<section aria-labelledby="folders"><h2 id="folders">Folders and names</h2><ul class="rows2">
 {{ line("Input folder", kit.path(input_dir), "/browse?use=input", "Choose folder", "This folder is protected, so the app can look at its files but can’t move anything out of it." if input_is_protected, naming()) }}
 {{ line("Finished folder", kit.path(finished_dir) if finished_dir else "Not chosen yet", "/browse?use=finished", "Choose folder") }}
-{{ choice("movies") }}</ul></section>
+{{ line("Naming pattern", movie_names().app, "/settings/naming") }}
+{% if movie_names().app == "Jellyfin" %}{{ line("Movie filing", "A folder for each movie", note="Always, with the Jellyfin pattern") }}{% else %}{{ choice("movies") }}{% endif %}</ul></section>
 <section id="matching" aria-labelledby="mt"><h2 id="mt">Matching</h2><ul class="rows2">{{ choice("listening", speech_notice|said ~ "." if speech_notice) }}{{ choice("likely") }}{% if "opensubtitles" in entered %}{{ choice("limit") }}{% endif %}</ul>
 <p class="hint">What the app read and heard in a file is saved, so matching again is quick. It goes once the file has been gone from Input and Finished for 90 days. Subtitles not used for 90 days go too, and can be downloaded again. History stays.</p></section>
 <section aria-labelledby="titles"><h2 id="titles">Titles</h2><ul class="rows2">{% if "tmdb" in entered %}{{ line("TMDB", "Entered", "/settings/tmdb", "Edit", server.keys_kept) }}{% else %}{{ line("TMDB", missing, "/settings/tmdb", "Add key") }}{% endif %}</ul></section>
@@ -30,7 +31,7 @@
 {{ line("Password", "Never shown", "/settings/password", "Change password") }}
 <li><span><b>This browser</b></span><span class="val">Signed in <span class="sub">Until you sign out, or 90 days without a visit</span></span><form method="post" action="/signout"><button class="btn">Sign out</button></form></li></ul></section>
 <section aria-labelledby="trouble"><h2 id="trouble">Troubleshooting</h2><ul class="rows2">{{ line("Logs", count(runs, "matching run") if runs else "None yet", "/logs", "Open logs") }}
-{{ line("Setup", "Look, folders and keys, step by step", "/setup", "See setup again") }}
+{{ line("Setup", "Look, app, folders and keys, step by step", "/setup", "See setup again") }}
 {% if mode == "test" %}{{ line("Accuracy test", "Only in Test mode", "/settings/accuracy", "Open") }}{% endif %}</ul></section>
 </div></div>
 {% endblock %}

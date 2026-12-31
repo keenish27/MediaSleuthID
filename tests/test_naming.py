@@ -3,7 +3,8 @@ import unicodedata
 import pytest
 
 from mediasleuth.models import Episode, Movie, Pick, Show
-from mediasleuth.naming import BadEdition, CannotName, clean, library_path, movie_path, name_key, tv_path
+from mediasleuth.naming import (JELLYFIN, PLEX, PLEX_FLAT, BadEdition, CannotName, clean, library_path, movie_names, movie_path,
+                                name_key, tv_path)
 
 AD = Show(7589, "Atlantic Lighthouses", "2003")
 
@@ -163,18 +164,18 @@ def test_movie_path(movie, typed, expected):
     ({"typed": "Bloopers"}, "Movies/The Violet (1999)/Featurettes/Bloopers.mkv"),
 ])
 def test_movie_path_straight_in_movies(options, expected):
-    assert str(movie_path(VIOLET, ".mkv", own_folder=False, **options)) == expected
+    assert str(movie_path(VIOLET, ".mkv", names=PLEX_FLAT, **options)) == expected
 
 
 def test_part_has_the_same_name_in_both_layouts():
-    assert movie_path(VIOLET, ".mkv", part=1) == movie_path(VIOLET, ".mkv", part=1, own_folder=False)
+    assert movie_path(VIOLET, ".mkv", part=1) == movie_path(VIOLET, ".mkv", part=1, names=PLEX_FLAT)
 
 
-@pytest.mark.parametrize("own_folder", [True, False])
+@pytest.mark.parametrize("names", [PLEX, PLEX_FLAT, JELLYFIN])
 @pytest.mark.parametrize("title", ["???", "...", "", "x" * 300])
-def test_movie_without_a_usable_title_cannot_be_named(title, own_folder):
+def test_movie_without_a_usable_title_cannot_be_named(title, names):
     with pytest.raises(CannotName):
-        movie_path(Movie(1, title, "1999", "", None), ".mkv", own_folder=own_folder)
+        movie_path(Movie(1, title, "1999", "", None), ".mkv", names=names)
 
 
 def test_extra_needs_a_usable_name():
@@ -202,9 +203,9 @@ LONG_CUT = "The Violet (1999) {edition-Long Cut}"
 
 @pytest.mark.parametrize("options, expected", [
     ({}, f"Movies/{LONG_CUT}/{LONG_CUT}.mkv"),
-    ({"own_folder": False}, f"Movies/{LONG_CUT}.mkv"),
+    ({"names": PLEX_FLAT}, f"Movies/{LONG_CUT}.mkv"),
     ({"part": 2}, f"Movies/{LONG_CUT}/{LONG_CUT} - pt2.mkv"),
-    ({"part": 2, "own_folder": False}, f"Movies/{LONG_CUT}/{LONG_CUT} - pt2.mkv"),
+    ({"part": 2, "names": PLEX_FLAT}, f"Movies/{LONG_CUT}/{LONG_CUT} - pt2.mkv"),
     ({"typed": "Bloopers"}, f"Movies/{LONG_CUT}/Featurettes/Bloopers.mkv"),
 ])
 def test_edition_goes_on_the_folder_and_the_file(options, expected):
@@ -218,9 +219,35 @@ def test_edition_is_made_safe(edition, name):
 
 
 @pytest.mark.parametrize("edition", ["x" * 33, "???", "{}"])
-def test_edition_that_plex_cannot_use_is_refused(edition):
+@pytest.mark.parametrize("names", [PLEX, JELLYFIN])
+def test_edition_that_cannot_be_used_is_refused(edition, names):
     with pytest.raises(BadEdition):
-        movie_path(VIOLET, ".mkv", edition=edition)
+        movie_path(VIOLET, ".mkv", edition=edition, names=names)
+
+
+@pytest.mark.parametrize("options, expected", [
+    ({}, "The Violet (1999).mkv"),
+    ({"part": 2}, "The Violet (1999) - pt2.mkv"),
+    ({"typed": "Bloopers"}, "Featurettes/Bloopers.mkv"),
+    ({"edition": "Long Cut"}, "The Violet (1999) - Long Cut.mkv"),
+    ({"edition": "Long Cut", "part": 2}, "The Violet (1999) - Long Cut - pt2.mkv"),
+    ({"edition": "Long Cut", "typed": "Bloopers"}, "Featurettes/Bloopers.mkv"),
+    ({"edition": "Cut: {one/two}"}, "The Violet (1999) - Cut - one-two.mkv"),
+])
+def test_jellyfin_keeps_every_edition_in_one_folder(options, expected):
+    assert str(movie_path(VIOLET, ".mkv", names=JELLYFIN, **options)) == f"Movies/The Violet (1999)/{expected}"
+
+
+def test_names_without_an_edition_are_the_same_for_both_apps():
+    for options in ({}, {"part": 2}, {"typed": "Bloopers"}):
+        assert movie_path(VIOLET, ".mkv", names=JELLYFIN, **options) == movie_path(VIOLET, ".mkv", **options)
+
+
+@pytest.mark.parametrize("app, own_folder, names", [
+    (None, True, PLEX), ("plex", True, PLEX), ("plex", False, PLEX_FLAT), (None, False, PLEX_FLAT),
+    ("jellyfin", True, JELLYFIN), ("jellyfin", False, JELLYFIN)])
+def test_movie_filing_counts_only_for_plex(app, own_folder, names):
+    assert movie_names(app, own_folder) is names
 
 
 def test_titles_in_words():

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip, act with context %}
+{% from "_naming.html" import apps with context %}
+{% set no_menu = true %}{% set body = "setup1" %}
+{% block title %}Setup: App{% endblock %}
+{% block page %}
+{% call strip("d") %}<h1>Which app plays your videos?</h1><p class="lead">The app names your files to suit it. Shows and most movies get the same names either way. Only editions, such as Extended Edition, differ. You can change this in Settings.</p>{% endcall %}
+<form method="post" action="/setup/app">
+{% call act("Choose one, or keep Plex" if now == "plex" else "Choose one, or keep Jellyfin", "Step 2 of 4") %}<a class="btn second" href="/setup">Back</a><button class="btn main">Continue</button>{% endcall %}
+<section class="setup" aria-label="App"><div class="w ph2">{{ apps(now, "Which app plays your videos?") }}</div></section>
+</form>
+{% endblock %}

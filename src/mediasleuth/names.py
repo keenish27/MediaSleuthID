@@ -136,11 +136,12 @@ def names_an_episode(name: str) -> bool:
 
 
 def names_a_movie(name: str, folder: str) -> bool:
-    """Whether a file is named the way Plex wants a movie: with an edition label, with a part after the year, or
-    like its folder, whose name has a year."""
+    """Whether a file is named the way Plex or Jellyfin wants a movie: with an edition label, with a part after the
+    year, or like its folder, whose name has a year, also with an edition behind it."""
     plain, home = (_EDITION_LABEL.sub("", _spaced(text)).strip().casefold() for text in (name, folder))
     return bool(_EDITION_LABEL.search(name) or _PART_AFTER_YEAR.search(" ".join(re.sub(r"[._]", " ", name).split()))
-                or plain == home and _YEAR_IN_BRACKETS.fullmatch(home))
+                or _YEAR_IN_BRACKETS.fullmatch(home) and (
+                    plain == home or plain.startswith(f"{home} - ") and edition_from([name])))
 
 
 def guesses_from(names: Iterable[str]) -> list[MovieGuess]:

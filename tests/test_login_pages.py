@@ -113,7 +113,7 @@ def test_after_creating_comes_setup(empty):
     answer = create(empty)
     assert answer.status_code == 303 and answer.headers["location"] == "/"
     assert empty.stranger.get("/").headers["location"] == "/setup"
-    assert "Step 1 of 3" in empty.stranger.get("/setup").text
+    assert "Step 1 of 4" in empty.stranger.get("/setup").text
 
 
 def test_existing_user_keeps_everything(empty):

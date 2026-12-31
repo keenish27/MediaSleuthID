@@ -229,7 +229,7 @@ def test_keys_are_never_in_any_page(site):
              site.post("/setup/keys", data=KEYS).text]
     site.internet.login_status = 200
     pages += [site.post("/settings", data={"section": "keys", "tmdb_key": "MARKERNEW"}).text]
-    pages += [site.get(path).text for path in ("/", "/settings", "/settings/tmdb", "/settings/opensubtitles", "/setup", "/setup/folders", "/setup/keys",
+    pages += [site.get(path).text for path in ("/", "/settings", "/settings/tmdb", "/settings/opensubtitles", "/setup", "/setup/app", "/settings/naming", "/setup/folders", "/setup/keys",
                                                "/fix", "/history", "/review")]
     assert not [page for page in pages if "MARKER" in page]
 

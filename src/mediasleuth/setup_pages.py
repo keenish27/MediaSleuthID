@@ -1,13 +1,14 @@
-"""First setup, in three short steps: a look, two folders, two keys."""
+"""First setup, in four short steps: a look, the app that plays the videos, two folders, two keys."""
 
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from .keys import NAMES, Keys
+from .naming import APPS, USUAL_APP
 from .opensubs import BAD_KEY as BAD_OS_KEY
 from .opensubs import IN_SETTINGS, LOGIN_NEEDED, LoginRefused, OpenSubs
 from .store import Store
@@ -26,6 +27,17 @@ def add_setup_pages(app: FastAPI, page: Callable, store: Store, keys: Keys, defa
     @app.get("/setup")
     def look_step(request: Request):
         return page(request, "setup_look.html", again=store.get_setting("input_dir") and not store.get_setting("setup_at_folders"))
+
+    @app.get("/setup/app")
+    def app_step(request: Request):
+        return page(request, "setup_app.html", now=store.get_setting("naming") or USUAL_APP)
+
+    @app.post("/setup/app")
+    def save_app(value: Annotated[str, Form()]):
+        if value not in APPS:
+            raise HTTPException(400, "Choose Plex or Jellyfin.")
+        store.set_setting("naming", value)
+        return RedirectResponse("/setup/folders", 303)
 
     def folders_page(request: Request, input_dir: str = "", finished_dir: str = "", error: str = "",
                      status: int = 200):

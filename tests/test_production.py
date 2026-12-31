@@ -255,7 +255,7 @@ def test_an_input_folder_that_is_really_empty_is_fine(home):
 
 # --- words
 
-PAGES = ("/", "/setup", "/setup/folders", "/setup/keys", "/settings", "/settings/tmdb", "/settings/opensubtitles",
+PAGES = ("/", "/setup", "/setup/app", "/settings/naming", "/setup/folders", "/setup/keys", "/settings", "/settings/tmdb", "/settings/opensubtitles",
          "/settings/listening", "/settings/limit", "/settings/password", "/settings/look", "/history", "/fix", "/logs",
          "/browse?use=input", "/browse?use=finished", "/browse?use=names")
 

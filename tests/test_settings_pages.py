@@ -20,7 +20,7 @@ def row(page, name):
 
 def test_the_list_shows_what_everything_is_set_to(site):  # noqa: F811
     page = site.get("/settings").text
-    assert re.findall(r"<h2[^>]*>(.*?)</h2>", page) == ["Folders", "Matching", "Titles", "Subtitles", "Look", "Login", "Troubleshooting"]
+    assert re.findall(r"<h2[^>]*>(.*?)</h2>", page) == ["Folders and names", "Matching", "Titles", "Subtitles", "Look", "Login", "Troubleshooting"]
     assert "Finished" in row(page, "Finished folder") and "Choose folder" in row(page, "Finished folder")
     assert "A folder for each movie" in row(page, "Movie filing")
     assert "On" in row(page, "Listen when there are no subtitles")
@@ -100,7 +100,7 @@ def test_examples_of_names_are_true(site):  # noqa: F811
 
 
 def test_the_next_step_of_setup_is_at_the_top(site):  # noqa: F811
-    for path, button in (("/setup", "Continue"), ("/setup/folders", "Use these folders"),
+    for path, button in (("/setup", "Continue"), ("/setup/app", "Continue"), ("/setup/folders", "Use these folders"),
                          ("/setup/keys", "Finish setup")):
         page = site.get(path).text
         assert button in page.split('id="bar"')[1].split('class="w ph2"')[0], path

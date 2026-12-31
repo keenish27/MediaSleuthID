@@ -20,7 +20,7 @@ from .media import read_duration
 from .models import Move, Replace, ReviewRow
 from .mover import MovesPaused
 from .moves import Moves, seen_kept
-from .naming import CannotName, name_key, tv_path
+from .naming import CannotName, MovieNames, name_key, tv_path
 from .pictures import Pictures, on_its_own
 from .review import (Item, Planned, Section, blocked, build, is_movie, pick_of, plan_moves, same_answers, size_text, something_new,
                      title_id)
@@ -35,7 +35,7 @@ WAIT_FOR_KEPT_S = 0.5  # the drive with the replaced files may be asleep or away
 
 def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                      make_tmdb: Callable[[], Tmdb], runner: Runner, moves: Moves, pictures: Pictures,
-                     speech_notice: Callable[[], str]) -> Callable[[], list[Section]]:
+                     speech_notice: Callable[[], str], names: Callable[[], MovieNames]) -> Callable[[], list[Section]]:
     """Returns what lists the files on Review, for Home."""
 
     def input_away() -> bool:
@@ -58,9 +58,6 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
 
     def items(ids: Sequence[int]) -> list[Item]:
         return [item for section in sections() for item in section.items if item.id in ids]
-
-    def own_folder() -> bool:
-        return store.is_on("movie_folders")
 
     def changes(section: Section) -> list[str]:
         """The folders whose pages say what the section's files are. "" is for loose files."""
@@ -222,7 +219,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             except ServiceError as error:
                 shows[tmdb_id] = str(error)
         return plan_moves(chosen, shows, finished, mover.read_protected(data_dir),
-                          store.moves("moved"), store.moves(*OPEN_MOVES), store.open_names(), own_folder())
+                          store.moves("moved"), store.moves(*OPEN_MOVES), store.open_names(), names())
 
     def check_page(request: Request, ids: Sequence[int], error: str = "", status: int = 200):
         plans = plan(ids)

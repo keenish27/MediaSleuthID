@@ -2,16 +2,23 @@
 {% from "_kit.html" import top, act, msg with context %}
 {% import "_keys.html" as keys with context %}
 {% from "_looks.html" import picker with context %}
+{% from "_naming.html" import apps with context %}
 {% set current = "Settings" %}{% set body = "settings" %}
-{% set title = choice.name if choice else service or {"look": "Look", "accuracy": "Accuracy test"}[slug] %}
-{% set about = choice.about if choice else {"tmdb": "A free database of shows and movies. The app needs it.", "opensubtitles": "Optional. The backup for TV shows, and the only source of subtitles for movies." if uses_subvault() else "The only source of subtitles while Subvault is off.", "look": "Changes colors, lettering and pictures. Everything works the same.", "accuracy": "Checks how often the app is right, with files whose answers are known."}[slug] %}
+{% set title = choice.name if choice else service or {"look": "Look", "accuracy": "Accuracy test", "naming": "Naming pattern"}[slug] %}
+{% set fixed = slug == "movies" and always_folders %}
+{% set about = "With the Jellyfin pattern, each movie always gets a folder of its own." if fixed else choice.about if choice else {"naming": "Files are named to suit the app that plays them.", "tmdb": "A free database of shows and movies. The app needs it.", "opensubtitles": "Optional. The backup for TV shows, and the only source of subtitles for movies." if uses_subvault() else "The only source of subtitles while Subvault is off.", "look": "Changes colors, lettering and pictures. Everything works the same.", "accuracy": "Checks how often the app is right, with files whose answers are known."}[slug] %}
 {% block title %}{{ title }}{% endblock %}
 {% macro option(value, words, on) %}<label class="pickl"><input type="radio" name="value" value="{{ value }}"{% if on %} checked{% endif %}><span><b>{{ words[0] }}</b>{{ kit.path(words[1]) if slug == "movies" else words[1] }}</span></label>{% endmacro %}
 {% macro os_card() %}<div class="sheet"><h3>{{ kit.icon("key") }}Your key</h3>{{ keys.opensubtitles("", problems.login, problems.ask) }}</div>{% endmacro %}
 {% macro back() %}<a class="btn second" href="/settings">Back to Settings</a>{% endmacro %}
 {% block page %}
 {% call top(title) %}<p class="lead">{{ about }}</p>{% endcall %}
-{% if choice %}<form method="post" action="/settings/{{ slug }}">
+{% if fixed %}{% call act("Now: A folder for each movie", "Always, with the Jellyfin pattern.") %}{{ back() }}<a class="btn second" href="/settings/naming">Change the naming pattern</a>{% endcall %}
+<div class="w ph2"><div class="sheet"><p>{{ kit.path("Movies/Moth (1995)/Moth (1995).mkv") }}</p><p>Jellyfin finds the editions of a movie by looking in its folder.{% if straight %} Your own choice, Straight in Movies, comes back if you return to Plex.{% endif %}</p></div></div>
+{% elif slug == "naming" %}<form method="post" action="/settings/naming">
+{% call act("Now: " ~ movie_names().app, "Nothing changes until you save.") %}{{ back() }}<button class="btn main">Save</button>{% endcall %}
+<div class="w ph2">{{ apps(app_word, title) }}<div class="sheet"><p>Used for files you approve from now on. Files already in Finished keep their names, and so do moves you have already approved. Only movie editions are named differently.</p>{% if straight %}<p>With Jellyfin, each movie gets its own folder. Your Movie filing choice comes back if you return to Plex.</p>{% endif %}</div></div></form>
+{% elif choice %}<form method="post" action="/settings/{{ slug }}">
 {% call act("Now: " ~ (choice.first if on else choice.second)[0], "Nothing changes until you save.") %}{{ back() }}<button class="btn main">Save</button>{% endcall %}
 <div class="w ph2">{% if slug == "listening" and speech_notice %}<div class="sheet"><div class="msg m-note">{{ kit.icon("note") }}<p><strong>{{ speech_notice|said }}.</strong> Until it is, files are matched without listening. The README says how to install it in {{ kit.path(model_folder) }}</p></div></div>{% endif %}
 <div class="sheet"><fieldset class="asks2"><legend class="vh">{{ title }}</legend>{{ option(1, choice.first, on) }}{{ option(0, choice.second, not on) }}</fieldset></div></div></form>

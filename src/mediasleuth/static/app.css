@@ -50,6 +50,9 @@ select.fld{font:inherit}.xp{margin:0 0 8px 34px}
 .answers{margin-top:14px;border:2px solid var(--edge);border-radius:4px}.ans+.ans{border-top:1px solid var(--edge)}.ans .pickl{align-items:flex-start;gap:12px;padding:14px 16px}.ans .pickl b{display:block}
 .osin>div{padding:0 16px 18px 52px}.osin .wrong{margin:0 0 10px}.osin .fldw{margin-top:0}.osin .fldw+.fldw{margin-top:14px}
 @media (max-width:700px){.osin>div{padding-left:16px}}
+.ans.eg figure{margin:0;padding:0 16px 16px}.ans.eg code{flex:1;min-width:0;color:inherit}.ans.eg .tf{align-items:flex-start}
+@media (min-width:901px){.ans.eg{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px;align-items:center}.ans.eg figure{padding:14px 16px 14px 0}}
+@media (max-width:700px){.ans.eg .tree li{margin-left:16px}}
 /* The fields open inside their answer. A browser without :has() always shows them. */
 @supports selector(:has(a)){.ans:has(>.pickl :checked){background:color-mix(in srgb,var(--on) 6%,transparent);box-shadow:inset 6px 0 var(--on)}
 .osin{display:grid;grid-template-rows:0fr;visibility:hidden}.osin>div{min-height:0;overflow:hidden;padding-block:0}.ans:has([value=needed]:checked) .osin{grid-template-rows:1fr;visibility:visible}.ans:has([value=needed]:checked) .osin>div{overflow:visible;padding-bottom:18px}}

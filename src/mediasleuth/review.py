@@ -12,7 +12,7 @@ from .matching import (CLUE_LABELS, NEEDS_SUBTITLES, NO_MATCH, NOTHING_COMPARED,
 from .models import Episode, FileClues, MatchResult, Move, Pick, ReviewRow, Show, Title
 from .mover import is_protected, unchanged
 from .names import edition_from
-from .naming import CannotName, movie_path, name_key, tv_path
+from .naming import JELLYFIN, PLEX, PLEX_FLAT, CannotName, MovieNames, movie_path, name_key, tv_path
 from .scan import VIDEO_EXTENSIONS
 from .screen import credits_begun, credits_fit, titles_shown
 
@@ -20,7 +20,7 @@ CHOICE = "Your choice"
 CLUE_KINDS = {"title-card": ("title",), "credits": ("credits", "shared credits"),
               "what-is-said": ("summary", "subtitles"), "length": ("length",)}
 SAME_NAME = "Another included file would get this same name, so neither will move."
-_PARTS_DIFFER = "Plex needs every part in the same format."
+_PARTS_DIFFER = "Its parts have different formats, so they may not play as one video."
 CHANGED = "This file has changed since it was matched. Press Match again."
 NOW_MOVIE = "This is now marked as a movie. Press Match again to match it as one."
 NOW_OTHER = "You changed its show or season, so its match is out of date. Press Match again."
@@ -112,11 +112,11 @@ def title_id(row: ReviewRow) -> int | None:
     return pick.episodes[0].tmdb_id if pick else None
 
 
-def place_for(row: ReviewRow, show: Show | None, own_folder: bool) -> PurePath:
+def place_for(row: ReviewRow, show: Show | None, names: MovieNames) -> PurePath:
     """Where the file would go inside Finished. Raises CannotName. Movies need no show."""
     pick, suffix = pick_of(row), row.file.path.suffix
     if is_movie(row):
-        return movie_path(pick.episodes[0], suffix, pick.typed, pick.part, own_folder, pick.edition)
+        return movie_path(pick.episodes[0], suffix, pick.typed, pick.part, names, pick.edition)
     return tv_path(show, pick, suffix)
 
 
@@ -226,12 +226,12 @@ def _called(pick: Pick, code: str) -> str:
 def plan_moves(items: Sequence[Item], shows: dict[int | None, Show | str], finished: Path,
                protected: Sequence[Path], moved: Sequence[Move] = (),
                unfinished: Sequence[Move] = (), busy_names: Collection[str] = (),
-               own_folder: bool = True) -> list[Planned]:
+               movie_names: MovieNames = PLEX) -> list[Planned]:
     """Where each file would go. `shows` holds a message instead of a show that can't be found.
 
-    `own_folder` is whether each movie gets a folder. `busy_names` are the names, as name_key gives them, of files being renamed in a show's folder.
+    `busy_names` are the names, as name_key gives them, of files being renamed in a show's folder.
     """
-    plans = [_plan(item, shows.get(item.row.group["tmdb_id"]), finished, protected, moved, own_folder)
+    plans = [_plan(item, shows.get(item.row.group["tmdb_id"]), finished, protected, moved, movie_names)
              for item in items]
     plans = [replace(plan, warning=f"{plan.warning} {_PARTS_DIFFER}".strip())
              if _parts_differ(plan, plans) else plan for plan in plans]
@@ -289,7 +289,7 @@ def _parts_differ(plan: Planned, plans: Sequence[Planned]) -> bool:
 
 
 def _plan(item: Item, show: Show | str | None, finished: Path, protected: Sequence[Path],
-          moved: Sequence[Move], own_folder: bool) -> Planned:
+          moved: Sequence[Move], movie_names: MovieNames) -> Planned:
     source, pick, movie = item.row.file.path, pick_of(item.row), is_movie(item.row)
     if isinstance(show, str):
         return Planned(item, None, show)
@@ -297,7 +297,7 @@ def _plan(item: Item, show: Show | str | None, finished: Path, protected: Sequen
         return Planned(item, None, item.stopped or (
             "Choose a movie first." if movie else "Choose an episode first."))
     try:
-        destination = finished / place_for(item.row, show, own_folder)
+        destination = finished / place_for(item.row, show, movie_names)
     except CannotName as error:
         return Planned(item, None, str(error))
     if is_protected(source, protected):
@@ -309,11 +309,11 @@ def _plan(item: Item, show: Show | str | None, finished: Path, protected: Sequen
     if any(move.tmdb_id != title_id(item.row) and folder in move.destination.parents for move in moved):
         warnings.append(f"The folder “{folder.name}” already holds a different "
                         f"{'movie' if movie else 'show'} with the same name.")
-    if movie and pick.typed and not own_folder:
+    if movie and pick.typed and movie_names is PLEX_FLAT:
         warnings.append("Plex shows extras only for a movie that is in its own folder.")
-    if movie and not pick.typed and not pick.part:
-        other = place_for(item.row, None, not own_folder)
-        if os.path.lexists(finished / other) and not os.path.lexists(destination):
+    if movie and not pick.typed and not os.path.lexists(destination):
+        others = {place_for(item.row, None, names): None for names in (PLEX, PLEX_FLAT, JELLYFIN)}
+        for other in [path for path in others if os.path.lexists(finished / path)][:1]:
             warnings.append(f"This movie may already be in Finished, as {other}.")
     warning = " ".join(warnings)
     try:

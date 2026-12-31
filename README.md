@@ -130,7 +130,8 @@ in a container only).
 
 ## Use it
 
-After your login, the first start asks for a look, your folders and your TMDB key. You can change them later in Settings.
+After your login, the first start asks for a look, the app that plays your videos, your folders and your TMDB key.
+You can change them later in Settings.
 
 1. Put your videos in the Input folder, with a folder for each disc. The names matter:
 
@@ -150,7 +151,8 @@ After your login, the first start asks for a look, your folders and your TMDB ke
 
 Credits are compared person by person, so a writer shown as Jim still counts when TMDB lists James.
 
-Files are named for Plex, as in
+Files are named for Plex or Jellyfin, whichever you choose in setup or Settings. Shows and most movies get the same names
+either way, as in
 `TV Shows/Atlantic Lighthouses/Season 01/Atlantic Lighthouses - S01E01 - Pilot.mkv`. The year
 is added to the show's name only when TMDB lists another show with the same name.
 
@@ -169,7 +171,7 @@ A movie is looked up by its file name or its folder's name, so one of them needs
 in `Moth (1995).mkv`. If neither does, choose the movie yourself on Review. The name is only used to
 search. A match is Strong only if the title on screen or known subtitles also say so.
 
-Settings has two ways to file movies:
+With Jellyfin names, each movie always gets a folder. With Plex names, Settings has two ways to file movies:
 
 - A folder for each movie: `Movies/Moth (1995)/Moth (1995).mkv`
 - Straight in Movies: `Movies/Moth (1995).mkv`
@@ -179,14 +181,18 @@ To file one part of a movie or an extra, press Edit match on Review:
 - For a part, choose the movie and which part it is. It becomes
   `Movies/Moth (1995)/Moth (1995) - pt1.mkv`. Plex joins up to 8 parts of the same format.
 - For an extra, choose the movie and type a name. It becomes
-  `Movies/Moth (1995)/Featurettes/Bloopers.mkv`. Plex shows extras only for movies that have a folder.
+  `Movies/Moth (1995)/Featurettes/Bloopers.mkv`. Both apps look there. Plex shows
+  extras only for movies that have a folder.
 
 #### Editions
 
-An edition is another version of a movie, such as an extended edition or a director's cut. Its name goes on both the
-folder and the file, the way Plex reads it:
+An edition is another version of a movie, such as an extended edition or a director's cut. Only here do the two apps
+need different names:
 
-`Movies/Moth (1995) {edition-Extended Edition}/Moth (1995) {edition-Extended Edition}.mkv`
+| | Extended Edition of Moth |
+|---|---|
+| Plex: each edition gets its own folder | `Movies/Moth (1995) {edition-Extended Edition}/Moth (1995) {edition-Extended Edition}.mkv` |
+| Jellyfin: all editions share one folder | `Movies/Moth (1995)/Moth (1995) - Extended Edition.mkv` |
 
 - The app reads the edition from the file's name, or else its folder's. It keeps a `{edition-...}` label as it is, and
   knows common words such as Extended Edition, Director's Cut, Unrated or Theatrical Cut. Single words such as Uncut
@@ -194,11 +200,14 @@ folder and the file, the way Plex reads it:
 - It never guesses an edition from a movie's length. If the name doesn't say, press Edit match on Review and type it.
   To take one away, empty the box.
 - Two editions of a movie aren't duplicates, so you can keep both. With movies straight in Movies, only the file has
-  the label.
-- For a part, the edition comes first: `Moth (1995) {edition-Extended Edition} - pt1.mkv`. An extra goes in the folder
-  of the edition you type.
-- Plex allows 32 characters, and [says](https://support.plex.tv/articles/naming-and-organizing-your-movie-media-files/)
-  that editions need Plex Pass.
+  Plex's label.
+- For a part, the edition comes first: `Moth (1995) {edition-Extended Edition} - pt1.mkv` or
+  `Moth (1995) - Extended Edition - pt1.mkv`. With Plex names, an extra goes in the folder of the edition you type. With
+  Jellyfin names, all extras of a movie share one folder.
+- If you change between Plex and Jellyfin, only files you approve afterwards get the new names. Editions already in
+  Finished stay as they are, and the app can't rename them for you.
+- An edition can have up to 32 characters, which is Plex's limit. Plex
+  [says](https://support.plex.tv/articles/naming-and-organizing-your-movie-media-files/) that editions need Plex Pass.
 
 #### One episode in two files
 

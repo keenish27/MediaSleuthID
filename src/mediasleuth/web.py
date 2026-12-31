@@ -39,6 +39,7 @@ from .models import FixSet, MatchResult, Move, ReviewRow, VideoFile
 from .mover import MovesPaused, check_marker, is_protected, may_be_protected, read_protected, write_marker
 from .moves import Moves, seen_kept
 from .names import movie_guesses, parse_folder_name
+from .naming import MovieNames, movie_names
 from .names_waiting import names_waiting
 from .naming import name_key
 from .opensubs import LOGIN_NEEDED, NO_KEY as NO_OS_KEY, OpenSubs, explained
@@ -182,12 +183,16 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     templates = Jinja2Templates(Path(__file__).parent / "templates")
     templates.env.filters["said"] = said
 
+    def names() -> MovieNames:
+        return movie_names(store.get_setting("naming"), store.is_on("movie_folders"))
+
     def called(folder: Path) -> str:
         """A folder's name alone. The shared one has another name in here than outside."""
         return server.folder_name if server.production and folder == server.videos.resolve() else folder.name or str(folder)
 
     templates.env.globals.update(mode=server.mode, looks=LOOKS, server=server, called=called,
-                                 has_os_key=lambda: bool(keys.get("os_key")), uses_subvault=lambda: store.is_on("use_subvault"))
+                                 has_os_key=lambda: bool(keys.get("os_key")), uses_subvault=lambda: store.is_on("use_subvault"),
+                                 movie_names=names)
     app = FastAPI(title="MediaSleuthID", docs_url=None, redoc_url=None, openapi_url=None)
     app.router.route_class = _LongFormRoute
     app.state.login = login
@@ -842,7 +847,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         app, page, store, keys, not server.production, input_is_protected, speech_notice, model_folder,
         runner.set_timer, make_tmdb, make_source, allowance)
     review_sections = add_review_pages(app, page, store, data_dir, make_tmdb, runner, moves, pictures,
-                                        speech_notice)
+                                        speech_notice, names)
     add_fix_pages(app, page, store, data_dir, make_tmdb, runner, fixes, missing_keys, pictures, may_open)
     add_history_pages(app, page, store, moves, fixes, pictures, lengths)
     return app

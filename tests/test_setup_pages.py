@@ -32,8 +32,8 @@ def test_first_start_opens_setup(site):  # noqa: F811
     answer = site.get("/", follow_redirects=False)
     assert answer.status_code == 303 and answer.headers["location"] == "/setup"
     page = site.get("/setup").text
-    assert "Step 1 of 3" in page and "Which episode is D1_t00.mkv?" in page
-    assert 'aria-label="Main"' not in page and 'href="/setup/folders">Continue' in page
+    assert "Step 1 of 4" in page and "Which episode is D1_t00.mkv?" in page
+    assert 'aria-label="Main"' not in page and 'href="/setup/app">Continue' in page
 
 
 def test_someone_with_folders_never_sees_setup(site):  # noqa: F811

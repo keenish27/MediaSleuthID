@@ -2,26 +2,55 @@
 
 import re
 import unicodedata
+from dataclasses import dataclass, replace
 from pathlib import PurePath
 
 from .models import Movie, Pick, Show
 
 # {show} is the show's name, with its year if another show has the same name
 EPISODE_NAME = "TV Shows/{show}/Season {season}/{show} - {code} - {title}"
-EPISODE_PART = "TV Shows/{show}/Season {season}/{show} - {code} - pt{part}"  # no title, as Plex asks
+EPISODE_PART = "TV Shows/{show}/Season {season}/{show} - {code} - pt{part}"  # no title, as Plex asks. Jellyfin reads it too
 EXTRA_NAME = "TV Shows/{show}/Featurettes/{name}"
-# {edition} is Plex's label, such as {edition-Extended Edition}, or empty
-MOVIE_NAME = "Movies/{movie} {edition}/{movie} {edition}"
-MOVIE_FLAT = "Movies/{movie} {edition}"  # for people who don't want a folder for each movie
-MOVIE_PART = "Movies/{movie} {edition}/{movie} {edition} - pt{part}"
-MOVIE_EXTRA = "Movies/{movie} {edition}/Featurettes/{name}"
 MOST_PARTS = 8  # as many as Plex joins
-LONGEST_EDITION = 32  # characters, in Plex
+LONGEST_EDITION = 32  # characters, in Plex. Kept for every app, so that a name still fits after a change
 LONGEST_NAME = 255  # bytes, on every common disk
 TEMP = ".mediasleuth-temp"  # added to the old name, so Plex ignores it and people can read it
 
 _WORD = re.compile(r"\{(\w+)\}")
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])(?=\.|$)", re.IGNORECASE)  # on Windows
+
+
+@dataclass(frozen=True)
+class MovieNames:
+    """How one app wants movies to be named. {with_edition} is left out for a movie without an edition."""
+    app: str
+    whole: str
+    part: str
+    extra: str
+    with_edition: str
+    edition_label: str
+
+
+PLEX = MovieNames(
+    "Plex",
+    whole="Movies/{movie}{with_edition}/{movie}{with_edition}",
+    part="Movies/{movie}{with_edition}/{movie}{with_edition} - pt{part}",
+    extra="Movies/{movie}{with_edition}/Featurettes/{name}",
+    with_edition=" {edition}", edition_label="{{edition-{}}}")
+PLEX_FLAT = replace(PLEX, whole="Movies/{movie}{with_edition}")  # for people who don't want a folder for each movie
+JELLYFIN = MovieNames(
+    "Jellyfin",  # it joins the editions of a movie only if they share a folder and their names start with the folder's
+    whole="Movies/{movie}/{movie}{with_edition}",
+    part="Movies/{movie}/{movie}{with_edition} - pt{part}",
+    extra="Movies/{movie}/Featurettes/{name}",
+    with_edition=" - {edition}", edition_label="{}")
+APPS = {"plex": PLEX, "jellyfin": JELLYFIN}  # by the word that is saved
+USUAL_APP = "plex"
+
+
+def movie_names(app: str | None, own_folder: bool) -> MovieNames:
+    names = APPS.get(app or USUAL_APP, PLEX)
+    return PLEX_FLAT if names is PLEX and not own_folder else names
 
 
 class CannotName(Exception):
@@ -57,18 +86,20 @@ def tv_path(show: Show, pick: Pick, suffix: str,
 
 
 def movie_path(movie: Movie, suffix: str, typed: str = "", part: int | None = None,
-               own_folder: bool = True, edition: str = "") -> PurePath:
+               names: MovieNames = PLEX, edition: str = "") -> PurePath:
     """Where a movie, one part of it or an extra goes, relative to the Finished folder."""
     if typed and part is not None:
         raise CannotName("A file can be a part or an extra, not both.")
     _check_part(part)
     values = {"movie": movie.short, "title": movie.title, "part": str(part),
-              "edition": _edition_label(edition)}
+              "edition": _edition_label(edition, names)}
     needed = {"movie": "The movie's title", "title": "The movie's title"}
+
+    def pattern(text: str) -> str:
+        return text.replace("{with_edition}", names.with_edition if edition else "")
     if typed:
-        return _fill(MOVIE_EXTRA, values | {"name": _typed_name(typed, suffix)}, "name", suffix, needed)
-    pattern = MOVIE_PART if part else MOVIE_NAME if own_folder else MOVIE_FLAT
-    return _fill(pattern, values, None, suffix, needed)
+        return _fill(pattern(names.extra), values | {"name": _typed_name(typed, suffix)}, "name", suffix, needed)
+    return _fill(pattern(names.part if part else names.whole), values, None, suffix, needed)
 
 
 def _check_part(part: int | None) -> None:
@@ -76,15 +107,15 @@ def _check_part(part: int | None) -> None:
         raise CannotName(f"A part's number must be from 1 to {MOST_PARTS}.")
 
 
-def _edition_label(edition: str) -> str:
+def _edition_label(edition: str, names: MovieNames) -> str:
     if not edition:
         return ""
     name = clean(re.sub(r"[{}]", "", edition))
     if not _usable(name):
         raise BadEdition("An edition needs at least one letter or number.")
     if len(name) > LONGEST_EDITION:
-        raise BadEdition(f"This edition has {len(name)} characters. Plex allows up to {LONGEST_EDITION}. Make it shorter.")
-    return f"{{edition-{name}}}"
+        raise BadEdition(f"This edition has {len(name)} characters. An edition can have up to {LONGEST_EDITION}. Make it shorter.")
+    return names.edition_label.format(name)
 
 
 def _typed_name(typed: str, suffix: str) -> str:

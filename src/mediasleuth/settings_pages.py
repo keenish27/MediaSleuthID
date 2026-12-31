@@ -10,6 +10,7 @@ from fastapi.responses import RedirectResponse
 
 from .allowance import Allowance
 from .keys import NAMES, Keys
+from .naming import APPS, JELLYFIN, USUAL_APP
 from .opensubs import LoginRefused
 from .store import Store
 from .tmdb import ServiceError
@@ -50,7 +51,8 @@ CHOICES = {choice.slug: choice for choice in (
            ("On", "The app matches waiting files by itself after the reset. It never moves anything. "
                   "It must be running and its computer awake."),
            ("Off", "Files wait until you press Match.")))}
-LOGIN_SAVED = {"username": "Username changed.", "password": "Password changed. Other browsers were signed out."}
+OTHERS_SAVED = {"naming": "Naming pattern saved.", "username": "Username changed.",
+                "password": "Password changed. Other browsers were signed out."}
 SERVICES = {"tmdb": "TMDB", "opensubtitles": "OpenSubtitles"}
 KEY_OF = {"tmdb": "tmdb_key", "opensubtitles": "os_key"}
 CALLED = {"tmdb_key": "TMDB key", "os_key": "OpenSubtitles key", "os_user": "OpenSubtitles username",
@@ -75,8 +77,12 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
         return page(request, "setting.html", status, slug=name, choice=CHOICES.get(name), service=SERVICES.get(name),
                     on=name in CHOICES and store.is_on(CHOICES[name].field), checks=checks,
                     entered={key for key in NAMES if keys.get(key)},
-                    os_login=keys.os_login, problems=problems,
+                    os_login=keys.os_login, problems=problems, app_word=app_word(),
+                    always_folders=APPS[app_word()] is JELLYFIN, straight=not store.is_on("movie_folders"),
                     speech_notice=speech_notice(), model_folder=model_folder)
+
+    def app_word() -> str:
+        return store.get_setting("naming") or USUAL_APP
 
     def wanted() -> list[str]:
         return ["tmdb", *(["opensubtitles"] if keys.get("os_key") else [])]
@@ -103,7 +109,7 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
 
     @app.get("/settings")
     def show_settings(request: Request, saved: str = ""):
-        return the_list(request, saved=f"{CHOICES[saved].name} saved." if saved in CHOICES else LOGIN_SAVED.get(saved, ""))
+        return the_list(request, saved=f"{CHOICES[saved].name} saved." if saved in CHOICES else OTHERS_SAVED.get(saved, ""))
 
     @app.post("/settings/test")
     def test_services(request: Request):
@@ -111,15 +117,22 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
 
     @app.get("/settings/{name}")
     def show_setting(request: Request, name: str):
-        if name not in CHOICES and name not in SERVICES and name != "look" and not (
+        if name not in CHOICES and name not in SERVICES and name not in ("look", "naming") and not (
                 name == "accuracy" and test_mode):
             raise HTTPException(404, "There is no such setting.")
         return one_page(request, name)
 
     @app.post("/settings/{name}")
     def save_choice(name: str, value: Annotated[str, Form()]):
+        if name == "naming":
+            if value not in APPS:
+                raise HTTPException(400, "Choose Plex or Jellyfin.")
+            store.set_setting("naming", value)
+            return RedirectResponse("/settings?saved=naming", 303)
         if name not in CHOICES:
             raise HTTPException(404, "There is no such setting.")
+        if name == "movies" and APPS[app_word()] is JELLYFIN:  # sent from a page that was open before the change
+            return RedirectResponse("/settings/movies", 303)
         if value not in ("0", "1"):
             raise HTTPException(400, "Choose one of the two.")
         store.set_setting(CHOICES[name].field, value)

@@ -22,7 +22,7 @@ from .naming import name_key
 from .screen import credits_begun
 
 SETTINGS = {"use_subvault", "input_dir", "input_marker", "confirm_likely", "use_speech", "finished_dir", "finished_marker",
-            "continue_waiting", "names_dir", "names_waiting", "downloads_left", "movie_folders", "look", "install_id", "setup_at_folders", "reading_times", "limit_resets"}
+            "continue_waiting", "names_dir", "names_waiting", "downloads_left", "movie_folders", "naming", "look", "install_id", "setup_at_folders", "reading_times", "limit_resets"}
 USUALLY_ON = {"use_subvault", "use_speech", "movie_folders"}  # until the user says otherwise. Other choices are off
 OPEN_MOVES = ("waiting", "moving", "copied", "look", "undoing")  # as in the indexes below
 OPEN_FIXES = ("waiting", "working", "half")
