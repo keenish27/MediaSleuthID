@@ -41,7 +41,7 @@ body{overflow-wrap:anywhere}
 .notes{padding-top:20px;color:var(--on-wall,inherit);--link:var(--on-wall,inherit);--tint:transparent}.notes a{color:inherit;font-weight:600}.band+.showbar,.need+.showbar{margin-top:28px}.band .ex{margin-top:16px}.notes .msg+.msg{margin-top:12px}.tail{padding-block:28px 40px}.tail .again,.tail .again p,.tail a{color:var(--on-wall,inherit)}.tail p{margin-top:10px}.tail .again{margin-top:0}
 .guess .noart{height:100%;min-height:120px}.guess .noart b{font-size:26px}.allr .plate .ic{width:26px;height:26px}.got{display:block;font-weight:600;font-size:var(--t-small)}
 .more{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}.more dt{font-weight:600}.more dd{margin:0}.open>.acts{margin:0 0 18px}
-@supports selector(:has(a)){.else:has([value=typed]:checked) .xn{display:block}.xp{display:none}.else:has([value=part]:checked) .xp{display:block}}
+@supports selector(:has(a)){.else:has([value=typed]:checked) .xn{display:block}.xp{display:none}.else:has([value=part]:checked) .xp,.split1:has([name=split]:checked) .xp{display:block}}
 .cards .opened .open{margin-bottom:34px}p.wr a{display:inline-flex;align-items:center;min-height:44px}@media (min-width:701px){.showbar p.wr{margin-block:-2px}}
 @media (max-width:700px){.pics .halves .noart b{font-size:14px;overflow-wrap:normal;padding-inline:0;letter-spacing:0!important}.showbar p.wr{margin:-6px 0 0}.showbar .tx{padding-block:4px}.pics .noart b{font-size:20px}}
 select.fld{font:inherit}.xp{margin:0 0 8px 34px}

@@ -96,7 +96,8 @@ def pick_of(row: ReviewRow) -> Pick | None:
         return row.pick
     if not row.result.episode:
         return None
-    return Pick((row.result.episode,), edition=edition_from(row.file.names) if is_movie(row) else "")
+    return Pick((row.result.episode,), part=row.result.part,
+                edition=edition_from(row.file.names) if is_movie(row) else "")
 
 
 def is_movie(row: ReviewRow) -> bool:
@@ -274,7 +275,7 @@ def same_answers(items: Sequence[Item]) -> dict[int, list[str]]:
 
 
 def _parts_differ(plan: Planned, plans: Sequence[Planned]) -> bool:
-    """Whether another part of the same movie, ticked or in its folder, has another format."""
+    """Whether another part of the same movie or episode, ticked or in its folder, has another format."""
     if plan.destination is None or not pick_of(plan.item.row).part:
         return False
     try:
@@ -378,7 +379,9 @@ _NOTHING_FOUND = (NO_MATCH, NOTHING_COMPARED, ONLY_LEFT)
 def reason_of(result: MatchResult, clues: FileClues | None) -> str:
     """Why the app is as sure as it is, in sentences. A number says what it measures."""
     thing = "movie" if result.episode and result.episode.code.startswith("movie-") else "episode"
-    if result.strong or result.likely:
+    if result.part:
+        said = [result.reason]
+    elif result.strong or result.likely:
         said = _agreeing(result, thing)
     elif result.reason == TOO_CLOSE and result.episode and result.runner_up:
         said = [f"Two episodes fit almost equally well: {result.episode.short} has {result.dialogue:.0%} of the "

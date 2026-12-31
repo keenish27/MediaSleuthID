@@ -79,7 +79,7 @@ class Pick:
 
     episodes: tuple[Title, ...] = ()
     typed: str = ""
-    part: int | None = None  # for one part of a movie, from 1
+    part: int | None = None  # for one part of a movie or an episode, from 1
     edition: str = ""  # of a movie, such as Extended Edition
 
     @property
@@ -163,6 +163,7 @@ class MatchResult:
     likely: bool = False
     clues: tuple[Clue, ...] = ()
     duration_s: float | None = None
+    part: int | None = None  # of an episode that is split over two files
 
 
 @dataclass(frozen=True)

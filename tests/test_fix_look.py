@@ -289,3 +289,53 @@ def test_a_subtitle_file_shows_what_changes_without_a_note(fix):  # noqa: F811
     fix.put(named("S04E01", ".en.srt").replace("Title", "title"))
     checked = fix.check(tick={id}).html
     assert checked.count('<mark class="df">Title</mark>') == 2 and words(checked).count("Only capital letters change") == 1
+
+
+def split(fix, kind="likely", endings=(".mkv", ".mkv")):
+    ids = [fix.add(named(code, ending), "S04E01", kind, part=part)
+           for part, (code, ending) in enumerate(zip(("S04E01", "S04E02"), endings), 1)]
+    return ids
+
+
+def test_parts_of_one_episode_share_a_box_that_starts_empty(fix):  # noqa: F811
+    ids = split(fix)
+    page = fix.page()
+    [group] = re.findall(r'<tbody class="lk2">.*?</tbody>', page, re.S)
+    text = words(group)
+    assert "One episode in 2 files" in text and "Swap" not in text and "same format" not in text
+    assert "leave them as they are" in text and ", part 1" in text and ", part 2" in text
+    assert group.count('type="checkbox"') == 1 and fix.ticked() == set()
+    checked = fix.check(tick=ids)
+    assert words(checked).count("Changes together with the other part") == 2 and "Swaps" not in checked.html
+    fix.approve(checked)
+    assert sorted(fix.files()) == [f"Season 04/{SHOW} - S04E01 - pt{n}.mkv" for n in (1, 2)]
+    assert f"1 episode: {SHOW} S04E01" in words(fix.page("/history")) and "S04E01-pt" not in fix.page("/history")
+
+
+def test_parts_keep_their_names_once_they_are_right(fix):  # noqa: F811
+    for part in (1, 2):
+        fix.add(f"Season 04/{SHOW} - S04E01 - pt{part}.mkv", "S04E01", "likely", part=part)
+    assert "All 2 names match" in words(fix.page())
+
+
+def test_parts_in_two_formats_get_a_warning(fix):  # noqa: F811
+    split(fix, endings=(".mkv", ".mp4"))
+    assert "Plex needs every part in the same format, and these differ." in words(fix.page())
+
+
+def test_edit_match_knows_the_part(fix):  # noqa: F811
+    first, second = split(fix)
+    opened = fix.page(f"/fix?open={second}")
+    assert re.search(r'name="split" value="1" checked', opened) and '<option value="2" selected>' in opened
+    for id, part in ((first, "2"), (second, "1")):
+        fix.send(f"/fix/{id}/pick", {"episode": "S04E01", "split": "1", "part": part})
+    assert {row.id: row.pick.part for row in fix.store.review_rows()} == {first: 2, second: 1}
+    fix.send(f"/fix/{first}/pick", {"episode": "S04E01", "part": "2"})
+    assert next(row.pick.part for row in fix.store.review_rows() if row.id == first) is None
+
+
+@pytest.mark.parametrize("more", [{"part": ""}, {"part": "9"}, {"part": "1", "next": "1"}])
+def test_a_part_that_cannot_be_used_is_refused(fix, more):  # noqa: F811
+    id = fix.add(named("S04E01"), "S04E01")
+    assert fix.send(f"/fix/{id}/pick", {"episode": "S04E01", "split": "1"} | more).status_code == 400
+    assert fix.store.review_rows()[0].pick is None

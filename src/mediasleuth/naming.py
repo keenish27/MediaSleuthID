@@ -8,6 +8,7 @@ from .models import Movie, Pick, Show
 
 # {show} is the show's name, with its year if another show has the same name
 EPISODE_NAME = "TV Shows/{show}/Season {season}/{show} - {code} - {title}"
+EPISODE_PART = "TV Shows/{show}/Season {season}/{show} - {code} - pt{part}"  # no title, as Plex asks
 EXTRA_NAME = "TV Shows/{show}/Featurettes/{name}"
 # {edition} is Plex's label, such as {edition-Extended Edition}, or empty
 MOVIE_NAME = "Movies/{movie} {edition}/{movie} {edition}"
@@ -43,11 +44,15 @@ def clean(text: str) -> str:
 
 
 def tv_path(show: Show, pick: Pick, suffix: str,
-            episode_name: str = EPISODE_NAME, extra_name: str = EXTRA_NAME) -> PurePath:
+            episode_name: str = EPISODE_NAME, extra_name: str = EXTRA_NAME, part_name: str = EPISODE_PART) -> PurePath:
     """Where a file goes, relative to the Finished folder."""
+    _check_part(pick.part)
+    if pick.part and len(pick.episodes) != 1:
+        raise CannotName("A file can be one part of an episode, or hold two episodes, not both.")
     values = {"show": show.label, "name_only": show.name, "year": show.year or ""}
     if pick.episodes:
-        return _fill(episode_name, values | _episode_words(pick), "title", suffix)
+        return _fill(part_name if pick.part else episode_name,
+                     values | _episode_words(pick) | {"part": str(pick.part)}, "title", suffix)
     return _fill(extra_name, values | {"name": _typed_name(pick.typed, suffix)}, "name", suffix)
 
 
@@ -56,8 +61,7 @@ def movie_path(movie: Movie, suffix: str, typed: str = "", part: int | None = No
     """Where a movie, one part of it or an extra goes, relative to the Finished folder."""
     if typed and part is not None:
         raise CannotName("A file can be a part or an extra, not both.")
-    if part is not None and not 1 <= part <= MOST_PARTS:
-        raise CannotName(f"A part's number must be from 1 to {MOST_PARTS}.")
+    _check_part(part)
     values = {"movie": movie.short, "title": movie.title, "part": str(part),
               "edition": _edition_label(edition)}
     needed = {"movie": "The movie's title", "title": "The movie's title"}
@@ -65,6 +69,11 @@ def movie_path(movie: Movie, suffix: str, typed: str = "", part: int | None = No
         return _fill(MOVIE_EXTRA, values | {"name": _typed_name(typed, suffix)}, "name", suffix, needed)
     pattern = MOVIE_PART if part else MOVIE_NAME if own_folder else MOVIE_FLAT
     return _fill(pattern, values, None, suffix, needed)
+
+
+def _check_part(part: int | None) -> None:
+    if part is not None and not 1 <= part <= MOST_PARTS:
+        raise CannotName(f"A part's number must be from 1 to {MOST_PARTS}.")
 
 
 def _edition_label(edition: str) -> str:
@@ -91,7 +100,7 @@ def library_path(show_name: str, pick: Pick, suffix: str) -> PurePath:
     """A file's name inside a show's folder that exists already, using the name that folder has."""
     show = Show(0, show_name, None)
     return tv_path(show, pick, suffix, *(pattern.replace("TV Shows/{show}/", "")
-                                         for pattern in (EPISODE_NAME, EXTRA_NAME)))
+                                         for pattern in (EPISODE_NAME, EXTRA_NAME, EPISODE_PART)))
 
 
 def name_key(path: PurePath) -> str:

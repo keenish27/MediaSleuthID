@@ -200,6 +200,19 @@ folder and the file, the way Plex reads it:
 - Plex allows 32 characters, and [says](https://support.plex.tv/articles/naming-and-organizing-your-movie-media-files/)
   that editions need Plex Pass.
 
+#### One episode in two files
+
+Some discs split a long episode, such as a finale, while TMDB lists it as one. When two files match the same episode, each
+is about half as long as TMDB says, and they say different things, the app offers to name them the way
+[Plex asks](https://support.plex.tv/articles/naming-and-organizing-your-tv-show-files/):
+
+`TV Shows/Atlantic Lighthouses/Season 04/Atlantic Lighthouses - S04E18 - pt1.mkv`
+
+- They are never included for you. If Plex already shows each file as its own episode, leave the names as they are.
+- The order comes from the dialogue. If that can't tell, it goes by the file names, and the page says so.
+- For more than two parts, or to change the order, press Edit match and choose "This is one part of the episode".
+- Plex joins up to 8 parts of the same format. It says that some of its apps and features don't work with split files.
+
 Not possible yet: finding the parts of a movie automatically, joining them, and Fix names for movies.
 
 ## Fix names

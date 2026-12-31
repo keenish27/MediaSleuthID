@@ -464,6 +464,16 @@ def test_pick_two_neighbouring_episodes(review):
     assert "no next episode" in choose(review, id, episode="S04E03", next="1").html
 
 
+def test_parts_of_an_episode_move_beside_each_other(review):
+    for part in (1, 2):
+        choose(review, review.add(f"{part}.mkv", kind="unsure"), episode="S04E02", split="1", part=str(part))
+    assert ", part 1" in review.page("/review")
+    checked = review.check()
+    assert "same name" not in checked.html
+    review.approve(checked)
+    assert review.in_finished() == [f"{FOLDER}/Atlantic Lighthouses - S04E02 - pt{n}.mkv" for n in (1, 2)]
+
+
 def test_typed_name(review):
     id = review.add("a.mkv", None, "unsure")
     choose(review, id, typed=" Bloopers.mkv ")

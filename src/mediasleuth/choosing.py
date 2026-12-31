@@ -1,6 +1,7 @@
 """Choosing a show, an episode, a movie or a name by hand, for the Review and Fix names pages."""
 
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -99,7 +100,8 @@ def open_item(store: Store, tmdb: Tmdb, item: Item, approved: Mapping[str, Path]
             "episodes": [e for e in episodes if e.code not in guesses],
             "chosen": [e.code for e in _answer(item)], "suggested": _suggested(item),
             "clues": clue_lines(row.result, clues, episodes, row.group["missing_references"]),
-            "typed": row.pick.typed if row.pick else "", "approved": approved,
+            "typed": row.pick.typed if row.pick else "", "approved": {code.partition("-pt")[0] for code in approved},
+            "part": row.pick.part if row.pick else row.result.part, "parts": range(1, MOST_PARTS + 1),
             "lines": dialogue_lines(clues.text) if clues else [],
             "frames": range(1, FRAMES + 1) if row.result.duration_s else ()}
 
@@ -141,9 +143,15 @@ def choose(store: Store, tmdb: Tmdb, row: ReviewRow, form: FormData,
     if code not in ("", "typed") and row.pick and typed == row.pick.typed:
         typed = ""  # the field still holds the name chosen before
     chosen = _choice(tmdb, row, code, typed, form.get("next") == "1")
+    if form.get("split") == "1" and not chosen.typed:
+        part = str(form.get("part", ""))
+        if not (part.isascii() and part.isdigit()):
+            raise CannotName("Choose which part this is.")
+        chosen = replace(chosen, part=int(part))
     check(chosen)
     store.set_pick(row.id, chosen)
     name = " + ".join(e.code for e in chosen.episodes) or f"“{chosen.typed}”"
+    name += f", part {chosen.part}" if chosen.part else ""
     store.add_history("chosen", row.file.path.name, f"You chose {name}")
 
 

@@ -39,7 +39,7 @@
 {% set picked %}<span class="live" data-n="{{ ticked }}"></span> of {{ count(total, "file") }} included{% endset %}
 {% set some %}<span class="some">Include the ones that are right. Nothing is renamed yet.</span><span class="none1">Include at least one file to go on.</span>{% endset %}
 {# The answer in words: `S01E02 Low Tide`, or `Moth (1995)` for a movie. #}
-{% macro answer(item, movies) %}{% if item.row.pick or movies or not item.guesses %}<b>{{ item.choice }}</b>{% else %}<b>{{ item.guesses[0].code }}</b> {{ item.guesses[0].title }}{% endif %}{% endmacro %}
+{% macro answer(item, movies) %}{% if item.row.pick or movies or not item.guesses %}<b>{{ item.choice }}</b>{% else %}<b>{{ item.guesses[0].code }}</b> {{ item.guesses[0].title }}{% if item.row.result.part %}, part {{ item.row.result.part }}{% endif %}{% endif %}{% endmacro %}
 {% macro notes() %}{% if error and sections or reopened and sections or (batch and batch.status == "running") or open_moves or gone or undone or speech %}<div class="notes"><div class="w">
 {% if error and sections %}{% call msg("problem") %}<p><strong>{{ error|said }}</strong> Nothing has moved.{% if finished_problem %} You can check it in <a href="/settings">Settings</a>.{% endif %}</p>{% endcall %}{% endif %}
 {% if reopened and sections %}{% call msg("note") %}<p>Check your selection, then press Next again.</p>{% endcall %}{% endif %}

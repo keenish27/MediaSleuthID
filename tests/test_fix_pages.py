@@ -47,7 +47,7 @@ class Fix:
         path.write_bytes(content or f"{place} ".encode() * self.bytes)
         return path
 
-    def add(self, place, code=None, kind="strong", reason="", missing=(), dialogue=0.5, **more):
+    def add(self, place, code=None, kind="strong", reason="", missing=(), dialogue=0.5, part=None, **more):
         """A video at `place` that was matched to `code`."""
         path = self.put(place)
         info = path.stat()
@@ -58,7 +58,7 @@ class Fix:
                  "downloads_left": None, "names_in": str(self.root)}
         self.store.save_review(0, group | more, [file], [MatchResult(
             file.key, episode(code) if code else None, kind == "strong", dialogue, None, 0.0,
-            reason or f"because {kind}", kind == "likely", duration_s=1800.0)])
+            reason or f"because {kind}", kind == "likely", duration_s=1800.0, part=part)])
         self.store.save_clues(file, FileClues(1800.0, talk(1), None, (), None))
         return next(row.id for row in self.store.review_rows() if row.file == file)
 

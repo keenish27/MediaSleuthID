@@ -119,7 +119,7 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
             kind = "right"
         else:
             codes = {(e.season, e.number) for e in pick.episodes}
-            kind = "wording" if codes and codes == _codes_in(old.name) else "wrong"
+            kind = "wording" if codes and not pick.part and codes == _codes_in(old.name) else "wrong"
         can_tick = item.can_tick and new is not None and not same
         default = can_tick and item.default and kind == "wrong"
         ticked = can_tick and (default if item.row.ticked is None else item.row.ticked)
@@ -129,9 +129,9 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
 
 
 def _together(found: Sequence[Change]) -> list[Change]:
-    """Files that swap names have one box, so it starts ticked only if each of theirs would."""
+    """Files that can't change alone have one box, so it starts ticked only if each of theirs would."""
     boxes = {}
-    for group in filter(swaps, links(found)):
+    for group in filter(share_a_box, links(found)):
         default, ticked = (all(getattr(change.item, said) for change in group) for said in ("default", "ticked"))
         boxes |= {change.item.id: (default, ticked) for change in group}
     return [replace(change, ticked=boxes[change.item.id][1], item=replace(
@@ -201,6 +201,22 @@ def swaps(group: Sequence[Change]) -> bool:
     return len(group) > 1 and held == needed and len(held) == len(group)
 
 
+def one_episode(group: Sequence[Change]) -> bool:
+    """Whether the files are parts of one episode and nothing else."""
+    return len(group) > 1 and len({_whole(change) for change in group}) == 1 and bool(_whole(group[0]))
+
+
+def share_a_box(group: Sequence[Change]) -> bool:
+    parts = [code for change in group if (code := _whole(change))]
+    return swaps(group) or len(set(parts)) < len(parts)
+
+
+def _whole(change: Change) -> str:
+    """The episode that a file is one part of."""
+    pick = pick_of(change.item.row)
+    return pick.episodes[0].code if pick and pick.part else ""
+
+
 def holders(group: Sequence[Change]) -> dict[int, str]:
     """For each file whose new name another one in the group still has: that file's name."""
     names = {_slot(change.old): change.old.name for change in group}
@@ -209,10 +225,12 @@ def holders(group: Sequence[Change]) -> dict[int, str]:
 
 
 def _linked(found: Sequence[Change]) -> list[tuple[Change, ...]]:
-    """Files in one set wherever one has a name that another needs. Each set keeps the order given."""
+    """Files in one set wherever one has a name that another needs, or they are parts of one episode. Each set keeps the order given."""
     sets: list[tuple[set[str], set[str], list[int]]] = []  # names held, names needed, places in found
     for place, change in enumerate(found):
         held, needed, places = {_slot(change.old)}, {_slot(change.new)}, [place]
+        if whole := _whole(change):
+            held, needed = held | {whole}, needed | {whole}
         apart = []
         for one in sets:
             if one[0] & needed or one[1] & held:

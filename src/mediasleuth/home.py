@@ -616,7 +616,8 @@ def renamed(sets: Sequence[FixSet]) -> str:
 
 
 def _episodes(found: Sequence[tuple[str, str]]) -> str:
-    """`found` has each episode's show and its code."""
+    """`found` has each episode's show and its code. The parts of an episode count once."""
+    found = list(dict.fromkeys((show, code.partition("-pt")[0]) for show, code in found))
     shows, seasons = dict.fromkeys(show for show, _ in found), {code[:3] for _, code in found}
     if len(found) == 1:
         return f"1 episode: {found[0][0]} {found[0][1]}"

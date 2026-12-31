@@ -52,6 +52,20 @@ def test_two_episodes():
         "/Season 04/Atlantic Lighthouses - S04E01-E02 - First + Second.mkv")
 
 
+def test_a_part_of_an_episode_is_named_as_plex_asks():
+    pick = Pick((ep(8, 18, "My Finale"),), part=2)
+    name = "Atlantic Lighthouses - S08E18 - pt2.mkv"
+    assert str(tv_path(AD, pick, ".mkv")) == f"TV Shows/Atlantic Lighthouses/Season 08/{name}"
+    assert library_path("Atlantic Lighthouses", pick, ".mkv").name == name
+    assert pick.codes == ("S08E18-pt2",)
+
+
+@pytest.mark.parametrize("pick", [Pick((ep(4, 1, "A"),), part=9), Pick((ep(4, 1, "A"), ep(4, 2, "B")), part=1)])
+def test_a_part_that_cannot_be_named(pick):
+    with pytest.raises(CannotName):
+        tv_path(AD, pick, ".mkv")
+
+
 @pytest.mark.parametrize("second", [ep(4, 3, "C"), ep(5, 2, "B"), ep(4, 1, "A")])
 def test_two_episodes_apart_or_in_two_seasons(second):
     with pytest.raises(CannotName):

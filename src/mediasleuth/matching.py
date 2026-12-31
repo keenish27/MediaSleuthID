@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import PurePath
+from statistics import median
 
 from scipy.optimize import linear_sum_assignment
 
@@ -29,6 +30,9 @@ SPOKEN_LIKELY_MARGIN = 0.20
 LENGTH_FITS_MIN = 1.0
 LENGTH_CLEAR_MIN = 3.0
 TOO_LONG = 1.6
+HALF_LENGTH = 0.3, 0.65  # one of two halves, as a share of the length on TMDB, which can include ads
+BOTH_HALVES = 0.65, 1.15  # the two together
+HALVES_APART = 0.25  # how far apart they are in the whole episode's dialogue, as a share of it
 CREDITS_BACKUP_MAX = 3
 CLEAR_DIALOGUE = 0.55  # a match below this is checked against other episodes first
 OTHERS_TO_CHECK = 2
@@ -56,6 +60,9 @@ HOLDS_TWO = "It may hold two episodes: it runs much longer than this one"
 NOT_CHOSEN = "which isn't in the chosen season"
 TOO_CLOSE = "Two episodes scored too close together"
 CONTRADICTED = "The subtitles listed for {} don't agree with each other"
+HALF = ("This looks like part {} of 2. “{}” has the other part: each is about half as long as TMDB says, and they "
+        "say different things")
+HALF_BY_NAME = "The order goes by the file names, so check which part comes first"
 ONLY_LEFT = "It's the only episode left"
 NOTHING_COMPARED = "No known subtitles have been compared yet"
 CREDITS_NARROW = "The credits rule out some episodes, but nothing tells the others apart"
@@ -165,6 +172,7 @@ class _Version:
     copy: bool  # the same text as an earlier version
     titled: bool  # its file's name has the episode's title
     misfiled: bool = False  # really another episode's
+    srt: str = ""
 
 
 class _Table:
@@ -267,7 +275,7 @@ class _Table:
             sequences, len(words(srt)),
             self._in_files(sequences),
             any(_overlap(sequences, v.sequences) >= SAME_TEXT for v in versions),
-            titled)
+            titled, srt=srt)
         version.misfiled = any(score >= self._enough(key) and self._ruled_out(key, code)
                                for key, score in version.scores.items())
         versions.append(version)
@@ -622,6 +630,9 @@ class _Table:
                     for key, c in self.files.items()]
         clues = {key: self.clues(key) for key in self.files}
         judged = {key: self._judge(key, clues[key]) for key in self.files}
+        parts = self._parts(judged)
+        for key, (part, reason) in parts.items():
+            judged[key] = ("part", self._claim(key, judged[key]), reason)
         # one file for each episode; a strong claim beats a likely one, equal claims beat no one
         for kind in ("strong", "likely"):
             claims: dict[str, list[str]] = {}
@@ -637,11 +648,11 @@ class _Table:
                     other = min(k for k in keys if k != key)
                     judged[key] = ("unsure", code, f"Same episode as {other_name(other, key)}")
 
-        taken = {code for verdict, code, _ in judged.values() if verdict == "strong"}
+        taken = {code for verdict, code, _ in judged.values() if verdict in ("strong", "part")}
         guesses = self._guess([key for key, (verdict, code, _) in judged.items() if code is None],
                               taken)
         free = set(self.by_code) - taken
-        unsettled = [key for key, (verdict, _, _) in judged.items() if verdict != "strong"]
+        unsettled = [key for key, (verdict, _, _) in judged.items() if verdict not in ("strong", "part")]
         only_left = next(iter(free)) if len(free) == 1 and len(unsettled) == 1 else None
 
         results = []
@@ -663,8 +674,57 @@ class _Table:
                                 CONTRADICTED.format(likeliest) if self._unclear(key, likeliest) else TOO_CLOSE)
                 unread = file.problem if not file.spoken else None
                 code, reason = guess, reason or unread or fallback
-            results.append(self._result(key, code, reason, verdict, clues[key]))
+            result = self._result(key, code, reason, "likely" if key in parts else verdict, clues[key])
+            results.append(replace(result, part=parts[key][0]) if key in parts else result)
         return results
+
+    def _claim(self, key: str, judged: tuple[str, str | None, str]) -> str | None:
+        """The episode a file seems to be. Subtitles of only one half can keep the other from being sure."""
+        verdict, code, reason = judged
+        if verdict != "unsure":
+            return code
+        (best, first), (_, second) = self._best_two(self.dialogue[key])
+        fits = not reason and first >= self._enough(key) and first - second >= STRONG_MARGIN
+        return best if fits and not self._ruled_out(key, best) else None
+
+    def _parts(self, judged: Mapping[str, tuple[str, str | None, str]]) -> dict[str, tuple[int, str]]:
+        """Which part each file is, and why, wherever two files are the halves of one episode."""
+        claims: dict[str, list[str]] = {}
+        for key in self.files:
+            if code := self._claim(key, judged[key]):
+                claims.setdefault(code, []).append(key)
+        found = {}
+        for code, keys in claims.items():
+            if len(keys) != 2 or not self._are_halves(code, *keys):
+                continue
+            pair, by_name = self._in_order(code, *keys)
+            for part, (key, other) in enumerate((pair, pair[::-1]), 1):
+                reason = HALF.format(part, other_name(other, key))
+                found[key] = part, f"{reason}. {HALF_BY_NAME}" if by_name else reason
+        return found
+
+    def _are_halves(self, code: str, a: str, b: str) -> bool:
+        runtime, lengths = self.by_code[code].runtime_min, [self.files[key].duration_s for key in (a, b)]
+        if not runtime or not all(lengths) or min(self.word_count[a], self.word_count[b]) < FEWEST_WORDS:
+            return False
+        shares = [length / 60 / runtime for length in lengths]
+        return (all(HALF_LENGTH[0] <= share <= HALF_LENGTH[1] for share in shares)
+                and BOTH_HALVES[0] <= sum(shares) <= BOTH_HALVES[1]
+                and _overlap(self._spoken[a], self._spoken[b]) < OTHER_TEXT)  # else they are copies
+
+    def _in_order(self, code: str, a: str, b: str) -> tuple[tuple[str, str], bool]:
+        """The first half, then the second. Also whether only the file names say so."""
+        for version in self.versions.get(code, ()):
+            if version.misfiled or any(version.scores[key] < self._enough(key) for key in (a, b)):
+                continue
+            spoken = words(version.srt)
+            said = list(zip(spoken, spoken[1:], spoken[2:]))
+            middle = [median([at for at, sequence in enumerate(said) if sequence in self._spoken[key]]) for key in (a, b)]
+            if abs(middle[0] - middle[1]) >= HALVES_APART * len(said):
+                return ((a, b) if middle[0] < middle[1] else (b, a)), False
+        first, second = sorted((a, b), key=lambda key: [int(text) if text.isdigit() else text.casefold()
+                                                        for text in re.split(r"(\d+)", key)])
+        return (first, second), True
 
     def _guess(self, keys: list[str], taken: set[str]) -> dict[str, str]:
         """The best overall fit for the files left over, one episode each."""
@@ -763,7 +823,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
     def next_download(key: str, passed: Collection[tuple[str, bool]] = ()) -> tuple[str, bool] | None:
         """An episode, and whether to get another version of its subtitles. `passed` are left out."""
         result = results[row[key]]
-        if result.strong or table.word_count[key] < FEWEST_WORDS:
+        if result.strong or result.part or table.word_count[key] < FEWEST_WORDS:
             return None
         check = table.next_check(key)
         if check and (check, table.tried(check) > 0) not in passed:
@@ -774,7 +834,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         left = [code for code in not_compared(key) if (code, table.tried(code) > 0) not in passed]
         if doubtful and (not left or table.points_to(key, doubtful[0])):
             return doubtful[0], True
-        taken = {r.episode.code for r in results if r.strong}  # last, because even a sure match can be wrong
+        taken = {r.episode.code for r in results if r.strong or r.part}  # last, because even a sure match can be wrong
         code = max(left, key=lambda code: (code not in taken or table.points_to(key, code), table.rank(key, code)),
                    default=None)
         return (code, table.tried(code) > 0) if code else None
@@ -805,7 +865,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         while progress:
             progress = False
             for key in files:
-                if (confirm and not results[row[key]].strong and table.word_count[key] >= FEWEST_WORDS
+                if (confirm and not (results[row[key]].strong or results[row[key]].part) and table.word_count[key] >= FEWEST_WORDS
                         and (doubted := table.to_confirm(key))):
                     progress = True
                     get_another(doubted)
@@ -832,8 +892,8 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
 
     def look_further() -> bool:
         """One more version for a file that isn't settled. The service without a limit is asked first."""
-        taken = {r.episode.code for r in results if r.strong}
-        open_files = [key for key in files if not results[row[key]].strong and table.word_count[key] >= FEWEST_WORDS]
+        taken = {r.episode.code for r in results if r.strong or r.part}
+        open_files = [key for key in files if not (results[row[key]].strong or results[row[key]].part) and table.word_count[key] >= FEWEST_WORDS]
         for key in open_files if confirm else ():
             if not results[row[key]].likely and looked[key] < MAX_LOOKS and (code := table.to_replace(key, taken)):
                 looked[key] += 1
@@ -864,7 +924,7 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
     results = [replace(r, reason=WAITING) if r.file_key in waiting and not (r.strong or r.likely) else r for r in results]
     out_of_tries = frozenset(key for key in files if tries[key] >= MAX_TRIES_PER_FILE
                              and next_download(key) is not None)
-    taken = {result.episode.code for result in results if result.strong}
+    taken = {result.episode.code for result in results if result.strong or result.part}
     nothing_left = frozenset(key for key in out_of_tries if taken.issuperset(not_compared(key))
                              and not table.next_check(key) and not table.doubtful(key))
     return Outcome(results, downloaded, bool(postponed or waiting), {key: table.top_three(key) for key in files},

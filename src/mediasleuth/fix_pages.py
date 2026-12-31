@@ -15,7 +15,7 @@ from starlette.datastructures import FormData
 
 from . import choosing, mover
 from .choosing import find_row, save_show, show_choices, stale_or_none
-from .fixes import Change, Planned, digest, holders, links, plan, show_changes, swaps, temp_path
+from .fixes import Change, Planned, digest, holders, links, one_episode, plan, share_a_box, show_changes, swaps, temp_path
 from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_ending, without_year
 from .limit import LIMIT_REACHED, message, reset_of
 from .models import FixSet, NameFix
@@ -151,7 +151,8 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             seen(reading.show, reading.found, store)
         linked = sorted(links(reading.found), key=len, reverse=True)
         return page(request, "fix.html", status, reading=reading, group=group,
-                    linked=[(one, swaps(one), {} if swaps(one) else holders(one)) for one in linked],
+                    linked=[(one, share_a_box(one), {} if swaps(one) else holders(one)) for one in linked],
+                    one_episode=one_episode, swaps=swaps,
                     protected=mover.may_be_protected(reading.show.root, data_dir), limit=limit_notice(reading),
                     inside=lambda path: path.relative_to(reading.show.root),
                     leftovers=[path for path in reading.left_alone if path.name.endswith(TEMP)], **values)
@@ -296,7 +297,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         return page(request, "fix_check.html", status, error=error, folder=reading.show.root,
                     ready=ready, stuck=[one for one in plans if one.problem], digest=digest(plans),
                     many=len(changes), away=sum(change.new.parent != change.old.parent for change in changes),
-                    plans=plans, differ=_differ, in_the_way=in_the_way, reason=in_new_words,
+                    plans=plans, differ=_differ, one_episode=one_episode, swaps=swaps, in_the_way=in_the_way, reason=in_new_words,
                     inside=lambda path: path.relative_to(reading.show.root),
                     staying=[(path, why) for path, why in reading.show.strays
                              if any(path.parent == video.parent and subtitle_ending(video, path.name)
@@ -397,7 +398,7 @@ def _progress(sets: Sequence[FixSet], latest: int) -> tuple[int, int]:
 def _as_set(one: Planned, show: ShowFolder, marker: str) -> FixSet:
     videos = [NameFix(0, change.old, change.new, temp_path(change.old), change.old,
                       change.item.row.file.size, change.item.row.file.mtime_ns,
-                      tuple(e.code for e in pick_of(change.item.row).episodes),
+                      pick_of(change.item.row).codes,
                       "you" if change.item.row.pick else "match", True) for change in one.changes]
     subtitles = [NameFix(0, file.path, new, temp_path(file.path), file.path, file.size, file.mtime_ns,
                          (), "match", False) for file, new in one.subtitles]
