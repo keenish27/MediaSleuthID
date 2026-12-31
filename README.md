@@ -227,7 +227,7 @@ Not possible yet: finding the parts of a movie automatically, joining them, and 
 
 ### Your own naming pattern
 
-Choose My own pattern in setup, or under Naming pattern in Settings. There is one box for episodes and one for movies. Start
+Choose My own pattern in setup, or press Build my pattern under Naming pattern in Settings. There is one box for episodes and one for movies. Start
 from Plex's or Jellyfin's names and change what you like. A keyword in brackets is filled in for each file, and a `/` makes a
 folder. The page shows what you get while you type.
 

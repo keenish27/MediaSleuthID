@@ -267,3 +267,4 @@ td .btn{padding-inline:17px}th{padding:16px 14px 8px 0;font-size:16px}td{padding
 :root{--bareh:232px;--barea:186px}
 @media (min-width:701px) and (max-width:1040px){:root{--bareh:216px;--barea:172px}}
 @media (max-width:700px){:root{--barew:88px}}
+.build>p:first-child{padding-left:56px}@media (max-width:900px){.ans .edit1{padding-left:56px}}

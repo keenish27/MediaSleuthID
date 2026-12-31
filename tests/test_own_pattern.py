@@ -133,7 +133,8 @@ def test_every_keyword_gives_the_sample_the_list_shows():
 def test_a_pattern_is_built_and_saved(site, path, to):  # noqa: F811
     page = site.get(path).text
     assert STARTS["plex"][0] in page and "Night Show - S01E01 - Pilot.mkv" in words(page).replace(" .", ".")
-    assert all(one.typed in page for some in KEYWORDS.values() for one in some)
+    assert page.index('class="kbs"') < page.index(">Result<") < page.index("What the keywords mean")
+    assert all(f'data-word="{one.typed}"' in page and f"<code>{one.typed}</code>" in page for some in KEYWORDS.values() for one in some)
     answer = save(site, path)
     assert answer.status_code == 303 and answer.headers["location"] == to
     assert [site.store.get_setting(name) for name in ("naming", "own_episode", "own_movie")] == ["own", *BOXES.values()]
@@ -173,10 +174,20 @@ def test_setup_leads_to_the_builder_only_for_ones_own(site):  # noqa: F811
     assert answer.headers["location"] == "/setup/pattern" and site.store.get_setting("naming") is None
 
 
+def test_a_pattern_that_is_gone_means_plex(site):  # noqa: F811
+    site.store.set_setting("naming", "own")
+    page = site.get("/settings/naming").text
+    assert "Now: Plex" in page and re.search(r'value="plex"[^>]* checked', page)
+
+
 def test_ones_pattern_stays_saved_and_the_change_says_what_it_means(site):  # noqa: F811
     use = lambda app: site.post("/settings/naming", data={"value": app}, follow_redirects=False).headers["location"]  # noqa: E731
-    assert use("own") == "/settings/naming/pattern"
+    before = site.get("/settings/naming").text
+    assert 'value="own"' not in before and "Build my pattern" in before and "Edit my pattern" not in before
+    assert use("own") == "/settings/naming/pattern"  # from a page that was open before an update
+    assert "Save and use" in site.get("/settings/naming/pattern").text
     save(site)
+    assert "Save and use" not in site.get("/settings/naming/pattern").text
     page = site.get("/settings?saved=pattern").text
     assert "one show at a time" in words(page) and 'href="/fix">Fix names' in page
     assert "Set by your own pattern" in page and 'href="/settings/movies"' not in page

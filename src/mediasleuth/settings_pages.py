@@ -83,7 +83,8 @@ def add_settings_pages(app: FastAPI, page: Callable, store: Store, keys: Keys,
                     speech_notice=speech_notice(), model_folder=model_folder)
 
     def app_word() -> str:
-        return store.get_setting("naming") or USUAL_APP
+        word = store.get_setting("naming") or USUAL_APP
+        return USUAL_APP if word == OWN and names() in (PLEX, PLEX_FLAT) else word  # its pattern is gone
 
     def filing_fixed() -> bool:
         return names() not in (PLEX, PLEX_FLAT)

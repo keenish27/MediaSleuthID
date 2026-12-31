@@ -276,3 +276,4 @@ th{font:400 16px var(--display);color:var(--muted);padding:18px 14px 8px 0;borde
 /* The tabs hang down over the header here, so except on a phone its scene is smaller and stays below them. */
 @media (min-width:701px){body:not(.nomenu) .slim:is(.b-a,.b-b,.b-d,.b-e) .art picture img{transform:scale(.72);transform-origin:100% 100%;mask-image:linear-gradient(90deg,#0000,#000 12%),linear-gradient(#0000,#000 16%);mask-composite:intersect}}
 @media (min-width:701px) and (max-width:1040px){:root{--bareh:228px;--barea:150px}}
+.kb{border-radius:4px}
