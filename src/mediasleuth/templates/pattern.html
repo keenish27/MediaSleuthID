@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_kit.html" import strip, top as head, act, msg with context %}
+{% set current = "Settings" %}{% set no_menu = setup %}{% set body = "setup1" if setup else "settings" %}
+{% block title %}{{ "Setup: " if setup }}My own pattern{% endblock %}
+{% block refresh %}{{ kit.pattern() }}{% endblock %}
+{% set about = {"episode": "For episodes", "movie": "For movies"} %}
+{% macro lead() %}<p class="lead">Type the names the way you want them. A word in brackets, such as {title}, is filled in for each file. A / makes a folder.</p>{% endmacro %}
+{% block page %}
+{% if setup %}{% call strip("d") %}<h1>My own pattern</h1>{{ lead() }}{% endcall %}{% else %}{% call head("My own pattern") %}{{ lead() }}{% endcall %}{% endif %}
+<form method="post" action="{{ here }}" class="own"><button class="vh" name="do" value="save" tabindex="-1" aria-hidden="true">Save</button>
+{% call act("Build your pattern" if setup else "Now: My own pattern" if using else "Not in use yet", "Step 2 of 4" if setup else "Nothing changes until you save.") %}<a class="btn second" href="{{ "/setup/app" if setup else "/settings/naming" }}">Back</a><button class="btn main" name="do" value="save">{{ "Continue" if setup else "Save" }}</button>{% endcall %}
+<div class="{{ "setup" if setup }}"><div class="w ph2">
+{% if refused %}{% call msg("problem") %}<p><strong>The pattern isn’t saved yet.</strong> See what is wrong under the box{{ "es" if boxes|selectattr("problem")|list|length > 1 }}.</p>{% endcall %}{% endif %}
+{% if filled %}{% call msg("done") %}<p><strong>Both boxes now have {{ filled }}’s pattern.</strong></p><p class="acts"><button class="btn" name="do" value="back">Put mine back</button></p>{% endcall %}<input type="hidden" name="old_episode" value="{{ old[0] }}"><input type="hidden" name="old_movie" value="{{ old[1] }}">{% endif %}
+<section class="sheet" aria-labelledby="start"><h2 id="start">Start from one that works</h2><p>This fills both boxes, and you can change every part of it.</p><p class="acts"><button class="btn" name="do" value="plex">Start from Plex</button><button class="btn" name="do" value="jellyfin">Start from Jellyfin</button></p></section>
+{% for box in boxes %}<section class="sheet own1" data-kind="{{ box.kind }}" aria-labelledby="h-{{ box.kind }}"><h2 id="h-{{ box.kind }}">{{ about[box.kind] }}</h2>
+<p class="fldw"><label for="{{ box.kind }}">Pattern</label><span class="hint" id="{{ box.kind }}-hint">Always starts with {{ kit.path(top[box.kind] ~ "/") }}</span><textarea class="fld" id="{{ box.kind }}" name="{{ box.kind }}" rows="2" maxlength="600" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="{{ box.kind }}-hint {{ box.kind }}-problem"{% if box.problem %} aria-invalid="true"{% endif %}>{{ box.text }}</textarea></p>
+<div class="gives2"><div class="res">{% include "_pattern_result.html" %}</div>
+<div><h3 id="k-{{ box.kind }}">Keywords for {{ "episodes" if box.kind == "episode" else "movies" }}</h3><p class="howto">Type a word with its brackets<span class="orpress" hidden>, or press it to add it</span>.</p>
+<ul class="kws" aria-labelledby="k-{{ box.kind }}">{% for one in keywords[box.kind] %}<li><div class="kw" data-word="{{ one.typed }}" data-label="{{ one.typed }}, insert: {{ one.meaning }}"><code>{{ one.typed }}</code><span class="mean">{{ one.meaning }}</span><span class="samp">{{ one.sample }}</span>{{ kit.icon("plus") }}{{ kit.icon("check") }}</div></li>{% endfor %}</ul></div></div>
+<p class="vh added" role="status"></p></section>{% endfor %}
+<section class="sheet noscript"><p class="acts"><button class="btn" name="do" value="show">Show the result</button></p></section>
+<section class="sheet" aria-labelledby="good"><h2 id="good">Good to know</h2><ul class="tells"><li>If a movie has no edition or year, the brackets or dash around it are left out.</li><li>For an episode or movie in several files, the app adds “- pt1” and so on by itself, and leaves out an episode’s title. Plex and Jellyfin join them by that.</li><li>Extras go in a Featurettes folder.</li><li>Used for files you approve from now on. For shows you already have, Fix names suggests these names too. It does one show at a time and changes file names only, not folders. Movies already in Finished keep their names.</li></ul></section>
+</div></div></form>
+{% endblock %}

@@ -83,6 +83,9 @@ class Kit:
         """For the head of a page with groups of files that fold away."""
         return Markup('<script src="{}" defer></script>').format(self.shared("folds.js"))
 
+    def pattern(self) -> Markup:
+        return Markup('<script src="{}" defer></script>').format(self.shared("pattern.js"))
+
     def clock(self) -> Markup:
         """For the head of a page that names a moment."""
         return Markup('<script src="{}" defer></script>').format(self.shared("clock.js"))

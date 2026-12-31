@@ -10,7 +10,7 @@
 {% call top("Settings") %}<p class="lead">Each button opens one setting.</p>{% endcall %}
 {% if error or saved or checks or keys_lost %}<div class="notes"><div class="w">
 {% if error %}{% call msg("problem") %}<p>{{ error }}{% if "Moves page" in error %} <a href="/moves">Finish moving</a>{% endif %}</p>{% endcall %}{% endif %}
-{% if saved %}{% call msg("done") %}<p><strong>{{ saved }}</strong></p>{% endcall %}{% endif %}
+{% if saved %}{% call msg("done") %}<p><strong>{{ saved }}</strong>{% if new_names %} New files get these names. To rename shows you already have, use <a href="/fix">Fix names</a>, one show at a time. Movies already in Finished keep their names.{% endif %}</p>{% endcall %}{% endif %}
 {% if keys_lost %}{% call msg("problem") %}<p><strong>Enter your keys again.</strong> The saved ones can’t be read any more. That happens after a backup is put back, because backups never hold what unlocks them.</p>{% endcall %}{% endif %}
 {% for works, text in checks %}{% call msg("done" if works else "problem", focus=not loop.previtem or loop.previtem[0]) %}<p><strong>{{ "Works" if works else "Problem" }}:</strong> {{ text }}</p>{% endcall %}{% endfor %}
 </div></div>{% endif %}
@@ -18,8 +18,8 @@
 <section aria-labelledby="folders"><h2 id="folders">Folders and names</h2><ul class="rows2">
 {{ line("Input folder", kit.path(input_dir), "/browse?use=input", "Choose folder", "This folder is protected, so the app can look at its files but can’t move anything out of it." if input_is_protected, naming()) }}
 {{ line("Finished folder", kit.path(finished_dir) if finished_dir else "Not chosen yet", "/browse?use=finished", "Choose folder") }}
-{{ line("Naming pattern", movie_names().app, "/settings/naming") }}
-{% if movie_names().app == "Jellyfin" %}{{ line("Movie filing", "A folder for each movie", note="Always, with the Jellyfin pattern") }}{% else %}{{ choice("movies") }}{% endif %}</ul></section>
+{{ line("Naming pattern", names().app, "/settings/naming") }}
+{% if names().app == "Jellyfin" %}{{ line("Movie filing", "A folder for each movie", note="Always, with the Jellyfin pattern") }}{% elif names().app == "My own pattern" %}{{ line("Movie filing", "Set by your own pattern") }}{% else %}{{ choice("movies") }}{% endif %}</ul></section>
 <section id="matching" aria-labelledby="mt"><h2 id="mt">Matching</h2><ul class="rows2">{{ choice("listening", speech_notice|said ~ "." if speech_notice) }}{{ choice("likely") }}{% if "opensubtitles" in entered %}{{ choice("limit") }}{% endif %}</ul>
 <p class="hint">What the app read and heard in a file is saved, so matching again is quick. It goes once the file has been gone from Input and Finished for 90 days. Subtitles not used for 90 days go too, and can be downloaded again. History stays.</p></section>
 <section aria-labelledby="titles"><h2 id="titles">Titles</h2><ul class="rows2">{% if "tmdb" in entered %}{{ line("TMDB", "Entered", "/settings/tmdb", "Edit", server.keys_kept) }}{% else %}{{ line("TMDB", missing, "/settings/tmdb", "Add key") }}{% endif %}</ul></section>

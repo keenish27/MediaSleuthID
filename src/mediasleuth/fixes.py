@@ -8,19 +8,21 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .library import ShowFolder, season_folder, season_number, subtitle_ending
 from .matching import GUESS_DIALOGUE, HOLDS_TWO, NO_MATCH, NOT_CHOSEN, NOTHING_COMPARED
-from .models import Pick, VideoFile
+from .models import Pick, ReviewRow, VideoFile
 from .mover import ROUNDING_NS, is_protected
 from .naming import LONGEST_NAME, TEMP, CannotName, library_path, name_key
 from .review import CHOICE, Item, as_item, pick_of
 from .store import Store
 
 KEPT = "The app couldn’t tell. It kept the name because no other file claims this episode."
+NameFor = Callable[[ReviewRow, Pick], str | None]  # a file's name by the user's own pattern, or None without one
+_PART = re.compile(r"[\s._-]pt(\d)$", re.IGNORECASE)
 _CODES = re.compile(r"(?<![a-z0-9])s(\d{1,2})((?:-?e\d{1,3})+)(?!\d)", re.IGNORECASE)
 
 
@@ -86,15 +88,15 @@ class Planned:
     problem: str = ""
 
 
-def show_changes(show: ShowFolder, store: Store) -> list[Change]:
+def show_changes(show: ShowFolder, store: Store, name_for: NameFor | None = None) -> list[Change]:
     """What the saved matches say about the names in a show's folder."""
     choice, videos = store.get_choice(str(show.root)), {file.path: file for file in show.videos}
     rows = [row for row in store.review_rows() if row.file == videos.get(row.file.path)
             and (not choice or row.group["tmdb_id"] == choice["tmdb_id"])]
-    return changes([as_item(row, {}, True) for row in rows], show)
+    return changes([as_item(row, {}, True) for row in rows], show, name_for)
 
 
-def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
+def changes(items: Sequence[Item], show: ShowFolder, name_for: NameFor | None = None) -> list[Change]:
     """Each item's tick box is set to suit renaming: only a sure, wrong name starts ticked."""
     found = []
     answers = Counter(code for item in items if (pick := pick_of(item.row)) for code in pick.codes)
@@ -109,7 +111,7 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
         old, pick, new = item.row.file.path, pick_of(item.row), None
         if pick:
             try:
-                new = _new_path(old, pick, show)
+                new = _new_path(old, pick, show, name_for and name_for(item.row, pick))
             except CannotName:
                 pass
         same = new is not None and _written(new) == _written(old)
@@ -119,7 +121,7 @@ def changes(items: Sequence[Item], show: ShowFolder) -> list[Change]:
             kind = "right"
         else:
             codes = {(e.season, e.number) for e in pick.episodes}
-            kind = "wording" if codes and not pick.part and codes == _codes_in(old.name) else "wrong"
+            kind = "wording" if codes and codes == _codes_in(old.name) and _part_in(old.stem) == pick.part else "wrong"
         can_tick = item.can_tick and new is not None and not same
         default = can_tick and item.default and kind == "wrong"
         ticked = can_tick and (default if item.row.ticked is None else item.row.ticked)
@@ -168,12 +170,21 @@ def _name_stands(item: Item, claimed: Collection[tuple[int, int]], named: Counte
             and code in item.row.group.get("missing_references", ()))  # else its subtitles didn't fit
 
 
-def _new_path(old: Path, pick: Pick, show: ShowFolder) -> Path:
+def _new_path(old: Path, pick: Pick, show: ShowFolder, own_name: str | None) -> Path:
     path = library_path(show.name, pick, old.suffix)
+    if own_name and pick.episodes:
+        path = path.with_name(own_name)
+        if old.parent == show.root and not show.seasons:  # a pattern can do without season folders
+            return old.with_name(own_name)
     if pick.episodes:
         return season_folder(show, pick.episodes[0].season, old) / path.name
     folder = show.root / path.parent
     return next((f for f in show.names if name_key(f) == name_key(folder)), folder) / path.name
+
+
+def _part_in(name: str) -> int | None:
+    found = _PART.search(name)
+    return int(found[1]) if found else None
 
 
 def _written(path: Path) -> str:

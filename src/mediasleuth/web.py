@@ -39,10 +39,12 @@ from .models import FixSet, MatchResult, Move, ReviewRow, VideoFile
 from .mover import MovesPaused, check_marker, is_protected, may_be_protected, read_protected, write_marker
 from .moves import Moves, seen_kept
 from .names import movie_guesses, parse_folder_name
-from .naming import MovieNames, movie_names
+from .naming import movie_names
 from .names_waiting import names_waiting
 from .naming import name_key
 from .opensubs import LOGIN_NEEDED, NO_KEY as NO_OS_KEY, OpenSubs, explained
+from .own_names import MOTH, OWN, SAMPLE_EDITION, TOP, Names, OwnNames
+from .pattern_pages import add_pattern_pages
 from .pictures import Pictures, on_its_own
 from .reading import file_name
 from .renamer import Renamer
@@ -82,6 +84,7 @@ _HEADERS = {
 
 LIVE = '<script src="/static/live.js?'  # Kit.live writes it
 FOLDS = '<script src="/static/folds.js?'  # Kit.folds writes it
+PATTERN = '<script src="/static/pattern.js?'  # Kit.pattern writes it
 CLOCK = '<time datetime="'  # a moment that the browser tells by its own clock
 MOST_FIELDS = 100_000  # Review sends up to three for each file, and the usual limit is 1,000
 MOST_BYTES, MOST_FROM_A_STRANGER = 20_000_000, 50_000  # a form is held in memory, so nobody may fill that
@@ -183,7 +186,13 @@ def create_app(data_dir: Path, runner: Runner | None = None,
     templates = Jinja2Templates(Path(__file__).parent / "templates")
     templates.env.filters["said"] = said
 
-    def names() -> MovieNames:
+    def saved_own() -> OwnNames | None:
+        episode, movie = store.get_setting("own_episode"), store.get_setting("own_movie")
+        return OwnNames(episode, movie) if episode and movie else None
+
+    def names() -> Names:
+        if store.get_setting("naming") == OWN and (own := saved_own()):
+            return own
         return movie_names(store.get_setting("naming"), store.is_on("movie_folders"))
 
     def called(folder: Path) -> str:
@@ -192,7 +201,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
 
     templates.env.globals.update(mode=server.mode, looks=LOOKS, server=server, called=called,
                                  has_os_key=lambda: bool(keys.get("os_key")), uses_subvault=lambda: store.is_on("use_subvault"),
-                                 movie_names=names)
+                                 names=names, saved_own=saved_own, moth=MOTH, sample_edition=SAMPLE_EDITION)
     app = FastAPI(title="MediaSleuthID", docs_url=None, redoc_url=None, openapi_url=None)
     app.router.route_class = _LongFormRoute
     app.state.login = login
@@ -204,7 +213,7 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         kit = Kit(look_of(store.get_setting("look")), server.shown)
         response = templates.TemplateResponse(request, name, {"kit": kit, **values}, status_code=status)
         text = response.body.decode()
-        request.state.live = LIVE in text or FOLDS in text  # text of the user's is escaped, so only the app can write this
+        request.state.live = LIVE in text or FOLDS in text or PATTERN in text  # text of the user's is escaped, so only the app can write this
         request.state.clock = CLOCK in text
         if request.state.clock:
             text = text.replace("</head>", f"{kit.clock()}</head>", 1)
@@ -361,6 +370,12 @@ def create_app(data_dir: Path, runner: Runner | None = None,
         store.set_setting("finished_dir", str(folder))
         store.set_setting("finished_marker", marker)
         return ""
+
+    def staying(before: str | None, now: Path) -> str:
+        """What a new Finished folder means for the videos in the old one."""
+        if not before or Path(before) == now or not any(os.path.isdir(Path(before, name)) for name in TOP.values()):
+            return ""
+        return f" New files go there. Videos already in {server.shown(before)} stay where they are."
 
     if not store.get_setting("finished_dir") and not server.production:
         default_finished.mkdir(exist_ok=True)
@@ -603,9 +618,10 @@ def create_app(data_dir: Path, runner: Runner | None = None,
             make_suggested(chosen)
             if not sure and library_above(chosen):  # the page offers the folder above it
                 return browse_page(request, folder, "finished", status=409, back=back)
+            before = store.get_setting("finished_dir")
             if problem := set_finished(chosen):
                 return refused(problem, folder, "finished")
-            return done("Finished folder saved.")
+            return done(f"Finished folder saved.{staying(before, chosen)}")
         if section == "names":
             chosen = allowed_folder(folder)
             if overlaps(chosen, store.get_setting("input_dir")):
@@ -845,10 +861,11 @@ def create_app(data_dir: Path, runner: Runner | None = None,
                     use_input, make_suggested, set_finished, enter_keys, make_tmdb, make_source)
     settings_page, save_keys = add_settings_pages(
         app, page, store, keys, not server.production, input_is_protected, speech_notice, model_folder,
-        runner.set_timer, make_tmdb, make_source, allowance)
+        runner.set_timer, make_tmdb, make_source, allowance, names)
+    add_pattern_pages(app, page, store, names, saved_own)
     review_sections = add_review_pages(app, page, store, data_dir, make_tmdb, runner, moves, pictures,
                                         speech_notice, names)
-    add_fix_pages(app, page, store, data_dir, make_tmdb, runner, fixes, missing_keys, pictures, may_open)
+    add_fix_pages(app, page, store, data_dir, make_tmdb, runner, fixes, missing_keys, pictures, may_open, names)
     add_history_pages(app, page, store, moves, fixes, pictures, lengths)
     return app
 

@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse
 
 from .keys import NAMES, Keys
 from .naming import APPS, USUAL_APP
+from .own_names import OWN
 from .opensubs import BAD_KEY as BAD_OS_KEY
 from .opensubs import IN_SETTINGS, LOGIN_NEEDED, LoginRefused, OpenSubs
 from .store import Store
@@ -34,8 +35,10 @@ def add_setup_pages(app: FastAPI, page: Callable, store: Store, keys: Keys, defa
 
     @app.post("/setup/app")
     def save_app(value: Annotated[str, Form()]):
+        if value == OWN:
+            return RedirectResponse("/setup/pattern", 303)
         if value not in APPS:
-            raise HTTPException(400, "Choose Plex or Jellyfin.")
+            raise HTTPException(400, "Choose one of the three.")
         store.set_setting("naming", value)
         return RedirectResponse("/setup/folders", 303)
 

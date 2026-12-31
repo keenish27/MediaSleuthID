@@ -20,7 +20,8 @@ from .media import read_duration
 from .models import Move, Replace, ReviewRow
 from .mover import MovesPaused
 from .moves import Moves, seen_kept
-from .naming import CannotName, MovieNames, name_key, tv_path
+from .naming import CannotName, name_key
+from .own_names import Names
 from .pictures import Pictures, on_its_own
 from .review import (Item, Planned, Section, blocked, build, is_movie, pick_of, plan_moves, same_answers, size_text, something_new,
                      title_id)
@@ -35,7 +36,7 @@ WAIT_FOR_KEPT_S = 0.5  # the drive with the replaced files may be asleep or away
 
 def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                      make_tmdb: Callable[[], Tmdb], runner: Runner, moves: Moves, pictures: Pictures,
-                     speech_notice: Callable[[], str], names: Callable[[], MovieNames]) -> Callable[[], list[Section]]:
+                     speech_notice: Callable[[], str], names: Callable[[], Names]) -> Callable[[], list[Section]]:
     """Returns what lists the files on Review, for Home."""
 
     def input_away() -> bool:
@@ -155,7 +156,7 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             if is_movie(row):
                 choosing.choose_movie(store, tmdb, row, form)
                 return RedirectResponse(f"/review#file-{id}", 303)
-            choosing.choose(store, tmdb, row, form, lambda chosen: tv_path(
+            choosing.choose(store, tmdb, row, form, lambda chosen: names().tv_path(
                 tmdb.show(row.group["tmdb_id"]), chosen, row.file.path.suffix))
         except (CannotName, ServiceError) as error:
             return review_page(request, id, str(error), status=400, q=str(form.get(f"q-{id}", "")).strip(),

@@ -662,3 +662,45 @@ def test_a_season_that_is_a_link_gets_no_second_folder(fix, link):
     assert f"“{link}” isn't a folder the app can use" in checked.html
     assert "/fix/approve" not in checked.html or "Rename 1 file<" not in checked.html
     assert not list(elsewhere.iterdir())
+
+
+# --- by the user's own pattern
+
+def own(fix, pattern):
+    answer = fix.site.post("/settings/naming/pattern", data={"episode": pattern, "movie": "{title}"}, follow_redirects=False)
+    assert answer.status_code == 303
+
+
+def test_a_new_pattern_offers_new_names_without_choosing_them(fix):
+    right, wrong = fix.add(named("S04E01"), "S04E01"), fix.add(named("S04E02"), "S04E03")
+    assert "Right episode, written differently" not in fix.page()
+    own(fix, "{show}/Season {season}/{code} {title} [{tmdb}]")
+    page = fix.page()
+    assert "Right episode, written differently" in page and "don’t follow your naming pattern" in page
+    assert fix.ticked() == {wrong}
+    fix.approve(fix.check(tick=[right]))
+    assert set(fix.files()) == {"Season 04/S04E01 Title 1 [7589].mkv", "Season 04/S04E03 Title 3 [7589].mkv"}
+
+
+def test_going_back_to_plex_offers_the_usual_names_again(fix):
+    own(fix, "{show}/Season {season}/{code} {title}")
+    id = fix.add("Season 04/S04E01 Title 1.mkv", "S04E01")
+    assert "written differently" not in fix.page()
+    fix.site.post("/settings/naming", data={"value": "plex"})
+    fix.approve(fix.check(tick=[id]))
+    assert set(fix.files()) == {named("S04E01")}
+
+
+def test_a_show_without_season_folders_stays_without_them(fix):
+    own(fix, "{show}/{code}")
+    id = fix.add("x S04E01.mkv", "S04E01")
+    fix.approve(fix.check(tick=[id]))
+    assert set(fix.files()) == {"S04E01.mkv"}
+
+
+def test_parts_with_another_pattern_are_not_wrong(fix):
+    own(fix, "{show}/Season {season}/{code}")
+    ids = [fix.add(f"Season 04/{SHOW} - S04E01 - pt{n}.mkv", "S04E01", part=n) for n in (1, 2)]
+    assert "written differently" in fix.page() and fix.ticked() == set()
+    fix.approve(fix.check(tick=ids))
+    assert set(fix.files()) == {"Season 04/S04E01 - pt1.mkv", "Season 04/S04E01 - pt2.mkv"}

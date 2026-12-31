@@ -15,14 +15,15 @@ from starlette.datastructures import FormData
 
 from . import choosing, mover
 from .choosing import find_row, save_show, show_choices, stale_or_none
-from .fixes import Change, Planned, digest, holders, links, one_episode, plan, share_a_box, show_changes, swaps, temp_path
+from .fixes import Change, NameFor, Planned, digest, holders, links, one_episode, plan, share_a_box, show_changes, swaps, temp_path
 from .library import NotAShow, ShowFolder, guess_show, read_show, subtitle_ending, without_year
 from .limit import LIMIT_REACHED, message, reset_of
-from .models import FixSet, NameFix
+from .models import FixSet, NameFix, Pick, ReviewRow, Show
 from .mover import MovesPaused
 from .names_waiting import forget as forget_waiting, names_waiting, seen
 from .name_difference import difference
 from .naming import TEMP, CannotName, library_path, name_key
+from .own_names import Names, OwnNames
 from .renamer import AWAY, NO_NOTES, Renamer
 from .pictures import Pictures, on_its_own
 from .review import Item, pick_of
@@ -90,11 +91,24 @@ def _sizes(sets: Sequence[FixSet]) -> str:
 def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                   make_tmdb: Callable[[], Tmdb], runner: Runner, fixes: Renamer,
                   missing_keys: Callable[[], list[str]], pictures: Pictures,
-                  may_open: Callable[[Path], bool]) -> None:
+                  may_open: Callable[[Path], bool], names: Callable[[], Names]) -> None:
 
     def root() -> Path | None:
         folder = store.get_setting("names_dir")
         return Path(folder) if folder else None
+
+    def name_for(show: ShowFolder) -> NameFor:
+        known: dict[int, Show] = {}
+
+        def named(row: ReviewRow, pick: Pick) -> str | None:
+            own, id = names(), row.group["tmdb_id"]
+            if not isinstance(own, OwnNames) or not pick.episodes:
+                return None
+            if id not in known:
+                year = re.search(r"\((\d{4})\)\s*$", show.name)
+                known[id] = make_tmdb().saved_show(id) or Show(id, without_year(show.name), year and year[1])
+            return own.tv_path(known[id], pick, row.file.path.suffix).name
+        return named
 
     def read() -> Reading:
         """Raises InputUnavailable or NotAShow."""
@@ -103,7 +117,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             raise InputUnavailable("not chosen")
         show = read_show(folder)
         busy = store.open_names()
-        return Reading(show, show_changes(show, store),
+        return Reading(show, show_changes(show, store, name_for(show)),
                        [path for path in show.left_alone if name_key(path) not in busy])
 
     def fix_page(request: Request, open_id: int | None = None, error: str = "", status: int = 200,
@@ -125,7 +139,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                   "unfinished": unfinished, "waiting": by_status["waiting"],
                   "interrupted": by_status["working"], "half": by_status["half"], "refused": refused,
                   "done": done, "temp": TEMP, "sizes": _sizes, "batch": batch, "place": _place,
-                  "of_names": of_names, "matching": of_names.name if of_names else "the files in Input",
+                  "own": isinstance(names(), OwnNames), "of_names": of_names, "matching": of_names.name if of_names else "the files in Input",
                   "progress": _progress(sets, latest), "missing_keys": missing_keys()}
         values |= {"parts": name_parts, "differ": _differ, "reason": lambda item: choosing.reason(store, item),
                    "renamed": sorted((file for one in done for file in one.files if file.video),
@@ -255,7 +269,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
             return away(request, problem)
         row = find_row([change.item.row for change in reading.found], id)
         try:
-            choosing.choose(store, make_tmdb(), row, form, lambda chosen: library_path(
+            choosing.choose(store, make_tmdb(), row, form, lambda chosen: name_for(reading.show)(row, chosen) or library_path(
                 reading.show.name, chosen, row.file.path.suffix))
         except (CannotName, ServiceError) as error:
             return fix_page(request, id, str(error), 400, at=choosing.question_of(error, False))

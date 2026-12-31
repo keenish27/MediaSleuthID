@@ -130,7 +130,7 @@ in a container only).
 
 ## Use it
 
-After your login, the first start asks for a look, the app that plays your videos, your folders and your TMDB key.
+After your login, the first start asks for a look, how files should be named, your folders and your TMDB key.
 You can change them later in Settings.
 
 1. Put your videos in the Input folder, with a folder for each disc. The names matter:
@@ -153,7 +153,8 @@ Credits are compared person by person, so a writer shown as Jim still counts whe
 
 Files are named for Plex or Jellyfin, whichever you choose in setup or Settings. Shows and most movies get the same names
 either way, as in
-`TV Shows/Atlantic Lighthouses/Season 01/Atlantic Lighthouses - S01E01 - Pilot.mkv`. The year
+`TV Shows/Atlantic Lighthouses/Season 01/Atlantic Lighthouses - S01E01 - Pilot.mkv`. You can also
+[build your own names](#your-own-naming-pattern). The year
 is added to the show's name only when TMDB lists another show with the same name.
 
 A file already in Finished is only replaced if you select Replace the file that’s there. The old one is
@@ -224,6 +225,29 @@ is about half as long as TMDB says, and they say different things, the app offer
 
 Not possible yet: finding the parts of a movie automatically, joining them, and Fix names for movies.
 
+### Your own naming pattern
+
+Choose My own pattern in setup, or under Naming pattern in Settings. There is one box for episodes and one for movies. Start
+from Plex's or Jellyfin's names and change what you like. A keyword in brackets is filled in for each file, and a `/` makes a
+folder. The page shows what you get while you type.
+
+| Episodes | Gives | Movies | Gives |
+|---|---|---|---|
+| `{show}` | Night Show | `{title}` | Moth |
+| `{year}` | 2004 | `{year}` | 1995 |
+| `{season}` | 01 | `{edition}` | Extended Edition |
+| `{season-short}` | 1 | `{plex-edition}` | {edition-Extended Edition} |
+| `{code}` | S01E01 | `{tmdb}` | 5678, its number on TMDB |
+| `{title}` | Pilot | | |
+| `{tmdb}` | 1234, its number on TMDB | | |
+
+- An episode's file name needs `{code}`, and a movie's needs `{title}`.
+- The names always start with `TV Shows/` or `Movies/`, so choose the folder that holds those two as your Finished folder.
+- If a movie has no year or edition, the brackets or dash around it are left out.
+- For files in several parts, the app adds `- pt1` and so on, and leaves out an episode's title. Extras go in `Featurettes`.
+- A new pattern is for files you approve from then on. To rename shows you already have, use Fix names, one show at a time. It
+  changes file names, not folders. Movies already in Finished keep their names.
+
 ## Fix names
 
 For a show that is already in your library, with wrong or swapped episode names.
@@ -234,6 +258,8 @@ For a show that is already in your library, with wrong or swapped episode names.
    because they can only change together. "Select all" includes every file in its section.
 3. Press Next: see new names, look through them, then press Rename. History has Undo.
 
+- Files with the right episode but another way of writing it, such as after you change your naming pattern, have their own
+  section. They keep their names unless you include them.
 - Files are only renamed, inside that folder. Nothing is copied, replaced or deleted. The
   show's folder keeps its name, and the files use it.
 - A subtitle file named after a video, such as `… .en.srt`, gets the video's new name too.

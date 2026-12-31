@@ -101,7 +101,7 @@
 {{ alerts() }}{{ notes() }}<div class="w ph2">{{ which() }}{{ again() }}
 {% if wrong %}<section class="sheet" aria-labelledby="wrong">{% call fold("wrong", "Names to fix (" ~ wrong|length ~ ")") %}{% if not protected %}{{ every("Names to fix") }}{% endif %}<table class="t2 cols fixt">{{ heads("Really is", "wrong") }}{% for changes, shared, needs in linked %}<tbody{% if changes|length > 1 %} class="lk2"{% endif %}>{% if shared %}{{ swap(changes) }}{% endif %}{% for change in changes %}{{ row(change, needs.get(change.item.id, ""), shared) }}{% endfor %}</tbody>{% endfor %}</table>{% endcall %}</section>{% endif %}
 {{ minor("unsure", "Unsure", unsure, "The app can’t tell. Choose the episode, or leave the name as it is.", "Really is") }}
-{{ minor("wording", "Right episode, written differently", wording, "These stay as they are unless you include them.", "New name") }}
+{{ minor("wording", "Right episode, written differently", wording, "These don’t follow your naming pattern. They stay as they are unless you include them." if own else "These stay as they are unless you include them.", "New name") }}
 {{ likely_right() }}
 {{ rest() }}</div>
 {# Last in the page, so that its number can count the boxes above it. It is shown under the header. #}

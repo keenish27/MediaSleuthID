@@ -1,0 +1,5 @@
+{# What a pattern gives: its problem, its warnings and the example. The script asks for this alone. #}
+<div class="said" role="status">{% if box.problem %}<p class="wrong" id="{{ box.kind }}-problem">{{ kit.icon("problem") }}<span>{{ box.problem }}</span></p>{% endif %}
+{% for text in box.warnings if not box.problem %}<p class="warned">{{ kit.icon("note") }}<span>{{ text }}</span></p>{% endfor %}</div>
+<h3 class="gives">Result</h3>
+{% if box.problem %}<p class="note">Fix the pattern to see the result.</p>{% else %}{% for folder, files in box.folders %}<figure class="tree out"><p class="tf">{{ kit.icon("show-folder") }}{{ kit.path(folder) }}</p><ul>{% for called, name in files %}<li>{{ kit.icon("file") }}<span>{{ kit.path(name) }}<small>{{ called }}</small></span></li>{% endfor %}</ul></figure>{% endfor %}{% endif %}
