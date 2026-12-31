@@ -407,6 +407,41 @@ def test_wrong_first_guess_tries_the_next():
     assert outcome.downloaded == ["S01E08", "S01E08", "S01E07"] and outcome.results[0].strong
 
 
+CARD_TITLES = ("Harbor Lantern", "Crimson Bicycle", "Velvet Thunder", "Frozen Orchard", "Silent Trumpet",
+               "Golden Compass", "Paper Dragon", "Broken Mirror", "Midnight Carousel", "Copper Canyon",
+               "Hollow Mountain", "Wandering Sailor")
+
+
+def named_season(count, overviews=None):
+    return [replace(e, title=name) for e, name in zip(season(overviews, count), CARD_TITLES)]
+
+
+def sure_files(*numbers):
+    """Files with a title card, so each has a sure match before anything is downloaded."""
+    return {f"sure{n}": seen(CARD_TITLES[n - 1].upper()) for n in numbers}
+
+
+def test_episodes_without_a_sure_match_are_tried_first():
+    fetch = Fetcher()
+    files = sure_files(*range(1, 12)) | {"open": clues(talk(12))}
+    outcome = with_downloads(files, named_season(12), {}, fetch)
+    assert set(fetch.calls) == {"S01E12"} and outcome.results[-1].strong
+
+
+def test_episodes_with_a_sure_match_are_still_tried_last():
+    fetch = Fetcher(have=(1, 2))
+    files = sure_files(1, 2) | {"open": clues(talk(99))}
+    with_downloads(files, named_season(4), {}, fetch)
+    assert set(fetch.calls[:2]) == {"S01E03", "S01E04"} and {"S01E01", "S01E02"} <= set(fetch.calls)
+
+
+def test_a_summary_that_clearly_fits_goes_before_an_unclaimed_episode():
+    fetch = Fetcher()
+    files = sure_files(1) | {"open": clues(talk(1))}
+    with_downloads(files, named_season(4, {1: summary(1)}), {}, fetch)
+    assert fetch.calls[0] == "S01E01"
+
+
 def test_one_download_is_compared_with_all_files():
     outcome = with_downloads(
         {"a": clues(talk(1)), "b": clues(talk(2))},

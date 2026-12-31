@@ -774,7 +774,9 @@ def match_with_downloads(files: dict[str, FileClues], episodes: list[Episode],
         left = [code for code in not_compared(key) if (code, table.tried(code) > 0) not in passed]
         if doubtful and (not left or table.points_to(key, doubtful[0])):
             return doubtful[0], True
-        code = max(left, key=lambda code: table.rank(key, code), default=None)
+        taken = {r.episode.code for r in results if r.strong}  # last, because even a sure match can be wrong
+        code = max(left, key=lambda code: (code not in taken or table.points_to(key, code), table.rank(key, code)),
+                   default=None)
         return (code, table.tried(code) > 0) if code else None
 
     def add(code: str, known: Known | None) -> None:
