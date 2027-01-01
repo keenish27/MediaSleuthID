@@ -72,7 +72,8 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                     filled: dict | None = None, reopened: bool = False):
         found = sections()
         for item in (item for section in found for item in section.items if item.id == open_id):
-            return file_page(request, item, error, nothing_new, status, q, filled or {})
+            return file_page(request, item, [one for section in found for one in section.items], error, nothing_new, status, q,
+                             filled or {})
         latest, away = store.latest_batch_id(), input_away()
         batch = store.batch(latest) if latest else None
         listed = [item for section in found for item in section.items]
@@ -90,10 +91,10 @@ def add_review_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         latest = {move.review_id: move.status for move in reversed(store.moves())}
         return sum(item.row.ticked is False and latest.get(item.id) == "undone" for item in listed)
 
-    def file_page(request: Request, item: Item, error: str, nothing_new: bool, status: int, q: str, filled: dict):
+    def file_page(request: Request, item: Item, others: Sequence[Item], error: str, nothing_new: bool, status: int, q: str, filled: dict):
         movie, folder = is_movie(item.row), item.row.file.folder
         opened = (choosing.open_movie(store, make_tmdb(), item, store.approved_codes, q) | filled if movie else
-                  choosing.open_item(store, make_tmdb(), item, store.approved_codes(item.row.group["tmdb_id"])) | filled)
+                  choosing.open_item(store, make_tmdb(), item, store.approved_codes(item.row.group["tmdb_id"]), others) | filled)
         opened["error"] = error
         return page(request, "one.html", status, item=item, opened=opened, movies=movie, nothing_new=nothing_new,
                     away=input_away(), reason=choosing.reason(store, item), sources=choosing.sources(store, item), prefix="/review", back="Review",

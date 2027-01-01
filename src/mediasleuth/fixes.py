@@ -102,7 +102,7 @@ def changes(items: Sequence[Item], show: ShowFolder, name_for: NameFor | None = 
     answers = Counter(code for item in items if (pick := pick_of(item.row)) for code in pick.codes)
     claimed = {(e.season, e.number) for item in items if not _weak(item) and (pick := pick_of(item.row))
                for e in pick.episodes}
-    named = Counter(code for video in show.videos for code in _codes_in(video.path.name))
+    named = Counter(code for video in show.videos for code in codes_in(video.path.name))
     for item in items:
         if _weak(item) and _name_stands(item, claimed, named):
             item = replace(item, can_tick=False, default=False, ticked=False, guesses=(), why=KEPT)
@@ -121,7 +121,7 @@ def changes(items: Sequence[Item], show: ShowFolder, name_for: NameFor | None = 
             kind = "right"
         else:
             codes = {(e.season, e.number) for e in pick.episodes}
-            kind = "wording" if codes and codes == _codes_in(old.name) and _part_in(old.stem) == pick.part else "wrong"
+            kind = "wording" if codes and codes == codes_in(old.name) and _part_in(old.stem) == pick.part else "wrong"
         can_tick = item.can_tick and new is not None and not same
         default = can_tick and item.default and kind == "wrong"
         ticked = can_tick and (default if item.row.ticked is None else item.row.ticked)
@@ -147,7 +147,7 @@ def _probable(item: Item, answers: Counter) -> bool:
     if item.kind != "Unsure" or item.stopped or not item.guesses:
         return False
     guess = result.episode
-    return ({(guess.season, guess.number)} == _codes_in(item.row.file.path.name) and answers[guess.code] == 1
+    return ({(guess.season, guess.number)} == codes_in(item.row.file.path.name) and answers[guess.code] == 1
             and result.reason != HOLDS_TWO and not result.reason.endswith(NOT_CHOSEN))
 
 
@@ -161,7 +161,7 @@ def _weak(item: Item) -> bool:
 
 def _name_stands(item: Item, claimed: Collection[tuple[int, int]], named: Counter) -> bool:
     """Whether nothing speaks against the episode in the file's name, though the guess is another."""
-    codes, guess = _codes_in(item.row.file.path.name), item.row.result.episode
+    codes, guess = codes_in(item.row.file.path.name), item.row.result.episode
     if len(codes) != 1 or (guess.season, guess.number) in codes:
         return False
     [(season, number)] = codes
@@ -191,7 +191,7 @@ def _written(path: Path) -> str:
     return unicodedata.normalize("NFC", str(path))
 
 
-def _codes_in(name: str) -> set[tuple[int, int]]:
+def codes_in(name: str) -> set[tuple[int, int]]:
     return {(int(season), int(number)) for season, numbers in _CODES.findall(name)
             for number in re.findall(r"\d+", numbers)}
 

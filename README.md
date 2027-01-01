@@ -8,7 +8,8 @@ moves can be undone.
 
 ## What it does
 
-**It shows each match and why.** You see how sure the app is, and you can choose another episode yourself.
+**It shows each match and why.** You see how sure the app is, and you can choose another episode yourself. Episodes that
+other files already have are listed last.
 
 ![Five files on the Review page, each with its episode, how sure the app is, and the reasons](docs/pictures/review.jpg)
 

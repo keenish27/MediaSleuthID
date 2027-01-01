@@ -153,7 +153,7 @@ def test_edit_match_opens_a_page_with_only_that_file(fix):  # noqa: F811
     assert "Edit match" in fix.page()
     page = fix.send("/fix/open", fix.form(), open=first).html
     assert f'action="/fix/{first}/pick"' in page and "Save match" in bar(page) and "Back to Fix names" in bar(page)
-    assert "Is this S04E02 Title 2?" in words(page) and named("S04E02").split("/")[-1] not in words(page)
+    assert "Is this S04E02 Title 2?" in words(page) and "has this number now, but it matches S04E01." in words(page)
     assert f'href="/fix#file-{first}"' in page and "It's a movie" not in words(page)
 
 

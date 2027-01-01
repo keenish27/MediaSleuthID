@@ -26,7 +26,7 @@ from .naming import TEMP, CannotName, library_path, name_key
 from .own_names import Names, OwnNames
 from .renamer import AWAY, NO_NOTES, Renamer
 from .pictures import Pictures, on_its_own
-from .review import Item, pick_of
+from .review import Item, pick_of, same_answers
 from .opensubs import explained
 from .runner import A_MOVIE, Group, Runner, library_group
 from .scan import InputUnavailable
@@ -140,7 +140,7 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
                   "interrupted": by_status["working"], "half": by_status["half"], "refused": refused,
                   "done": done, "temp": TEMP, "sizes": _sizes, "batch": batch, "place": _place,
                   "own": isinstance(names(), OwnNames), "of_names": of_names, "matching": of_names.name if of_names else "the files in Input",
-                  "progress": _progress(sets, latest), "missing_keys": missing_keys()}
+                  "progress": _progress(sets, latest), "missing_keys": missing_keys(), "same": {}}
         values |= {"parts": name_parts, "differ": _differ, "reason": lambda item: choosing.reason(store, item),
                    "renamed": sorted((file for one in done for file in one.files if file.video),
                                      key=lambda file: name_key(file.new)) if renamed else [],
@@ -157,12 +157,13 @@ def add_fix_pages(app: FastAPI, page: Callable, store: Store, data_dir: Path,
         if group.problem == A_MOVIE:
             return page(request, "fix.html", status, movie=True, **values)
         for item in reading.items({open_id}):
-            opened = choosing.open_item(store, make_tmdb(), item, {}) | {"error": error, "at": at}
+            opened = choosing.open_item(store, make_tmdb(), item, {}, reading.found) | {"error": error, "at": at}
             return page(request, "one.html", status, item=item, opened=opened, movies=False, nothing_new=False,
                         away=False, reason=choosing.reason(store, item), sources=choosing.sources(store, item), prefix="/fix", back="Fix names",
                         folder_page="")
         if not (runner.names_in and batch and batch["status"] == "running"):
             seen(reading.show, reading.found, store)
+        values["same"] = same_answers([change.item for change in reading.found])
         linked = sorted(links(reading.found), key=len, reverse=True)
         return page(request, "fix.html", status, reading=reading, group=group,
                     linked=[(one, share_a_box(one), {} if swaps(one) else holders(one)) for one in linked],

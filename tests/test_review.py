@@ -445,7 +445,7 @@ def test_opening_a_row_keeps_the_ticks(review):
     assert review.ticked() == {likely}
     assert talk(1).splitlines()[2] in page.html and f"/review/{likely}/frame/4.jpg" in page.html
     offered = re.findall(r'name="episode" value="(\w+)"', page.html)
-    assert offered == ["S04E02", "S04E01", "S04E03", "typed", "unknown"]  # best guess first
+    assert offered == ["S04E02", "S04E03", "S04E01", "typed", "unknown"]  # best guess first, what another file has last
 
 
 def test_pick_one_episode(review):

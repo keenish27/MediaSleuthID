@@ -109,7 +109,7 @@ def test_edit_match_opens_a_page_with_only_that_file(review):  # noqa: F811
     id, other = review.add("a.mkv", kind="likely"), review.add("b.mkv", E2)
     page = review.send("/review/open", review.form(), open=id)
     text = words(page)
-    assert "Is this S04E01 Title 1?" in text and f"a.mkv, from {DISC}" in text and "b.mkv" not in text
+    assert "Is this S04E01 Title 1?" in text and f"a.mkv, from {DISC}" in text and text.count("b.mkv") == 1  # as the one that has S04E02
     assert "Yes, it's S04E01 Title 1" in text and "No, it's another episode" in text and "It's something else" in text
     assert f'href="/review#file-{id}"' in page.html and "This doesn't rename the file yet." in text
     assert "Save match" in page_strip(page.html)
@@ -130,7 +130,7 @@ def test_a_second_guess_is_offered_beside_the_first(review):  # noqa: F811
 
 def test_a_file_without_a_guess_opens_with_the_list(review):  # noqa: F811
     page = review.page(f"/review?open={review.add('a.mkv', None, 'unsure')}")
-    assert "Which episode is this?" in words(page) and re.search(r'<details class="pick1" open', page)
+    assert "Which episode is this?" in words(page) and re.search(r'<details class="pick1 eps" open', page)
 
 
 def test_the_choice_made_earlier_is_the_question(review):  # noqa: F811

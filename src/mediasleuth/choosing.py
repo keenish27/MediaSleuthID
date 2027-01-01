@@ -8,6 +8,8 @@ from fastapi import HTTPException
 from fastapi.responses import Response
 from starlette.datastructures import FormData
 
+from .episode_list import known, shelves
+from .fixes import Change
 from .home import length_text
 from .media import read_duration
 from .lengths import Lengths
@@ -83,8 +85,9 @@ def reason(store: Store, item: Item) -> str:
     return reason_of(item.row.result, store.get_clues(item.row.file))
 
 
-def open_item(store: Store, tmdb: Tmdb, item: Item, approved: Mapping[str, Path]) -> dict:
-    """What _choose.html shows: pictures, clues, and the episodes to choose from."""
+def open_item(store: Store, tmdb: Tmdb, item: Item, approved: Mapping[str, Path],
+              others: Sequence[Item | Change] = ()) -> dict:
+    """What the page of one file shows: pictures, clues, and the episodes to choose from."""
     row = item.row
     episodes, problem = [], ""
     try:
@@ -93,14 +96,16 @@ def open_item(store: Store, tmdb: Tmdb, item: Item, approved: Mapping[str, Path]
     except ServiceError as error:
         problem = str(error)
     clues = store.get_clues(row.file)
-    known = [*(row.pick.episodes[:1] if row.pick else ()), *item.guesses]
-    guesses = list(dict.fromkeys(e.code for e in known))
+    first = [*(row.pick.episodes[:1] if row.pick else ()), *item.guesses]
+    guesses = list(dict.fromkeys(e.code for e in first))
+    about = known(item, others, {code.partition("-pt")[0] for code in approved})
     return {"id": row.id, "file": row.file.path.name, "problem": problem, "question": _question(item),
             "guesses": [e for code in guesses for e in episodes if e.code == code],
-            "episodes": [e for e in episodes if e.code not in guesses],
+            "shelves": shelves(episodes, guesses, row.file.path.name, about),
+            "notes": {**about.given_up, **about.taken}, "seasons": len(row.group["seasons"]),
             "chosen": [e.code for e in _answer(item)], "suggested": _suggested(item),
             "clues": clue_lines(row.result, clues, episodes, row.group["missing_references"]),
-            "typed": row.pick.typed if row.pick else "", "approved": {code.partition("-pt")[0] for code in approved},
+            "typed": row.pick.typed if row.pick else "",
             "part": row.pick.part if row.pick else row.result.part, "parts": range(1, MOST_PARTS + 1),
             "lines": dialogue_lines(clues.text) if clues else [],
             "frames": range(1, FRAMES + 1) if row.result.duration_s else ()}
